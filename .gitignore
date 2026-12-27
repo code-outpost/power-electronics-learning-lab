@@ -1,0 +1,15 @@
+# WorkBuddy 本地工作数据（不纳入版本库）
+.workbuddy/
+
+# 临时验证 / 预览文件
+_test*.html
+*.log
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# GitHub Pages：改用 main 分支发布，workflow 文件不推送（PAT 无 workflow scope）
+.github/

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>电力电子技术 · 交互式学习台</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand" id="brandHome">
+    <span class="brand-mark">PE</span>
+    <div class="brand-txt">
+      <b>电力电子技术 · 交互学习台</b>
+      <small>王兆安第5版 / 面向控制器集成与验证</small>
+    </div>
+  </div>
+  <div class="top-actions">
+    <div class="search-wrap">
+      <span class="ico">⌕</span>
+      <input id="searchInput" type="search" placeholder="搜概念、公式、术语…（如 SPWM / 换相 / MPPT）" autocomplete="off">
+      <div id="searchResults" class="search-results hidden"></div>
+    </div>
+    <div class="fs-ctl" title="字号">
+      <button id="fsMinus" aria-label="缩小字号">A−</button>
+      <span id="fsLabel">标准</span>
+      <button id="fsPlus" aria-label="放大字号">A＋</button>
+    </div>
+    <button id="themeBtn" class="icon-btn" title="切换主题">◐</button>
+    <div class="progress-pill" id="progressPill" title="已掌握卡片 / 总卡片">0 / 0</div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="sidebar" id="sidebar">
+    <div class="nav-group">
+      <div class="nav-label">总览</div>
+      <button class="nav-item" data-view="home"><span class="ni">⌂</span>学习台首页</button>
+      <button class="nav-item" data-view="roadmap"><span class="ni">◈</span>书单与岗位路线</button>
+      <button class="nav-item" data-view="huawei"><span class="ni">◆</span>华为数字能源</button>
+      <button class="nav-item" data-view="lab"><span class="ni">∿</span>波形实验室</button>
+      <button class="nav-item" data-view="calc"><span class="ni">∑</span>公式速算器</button>
+      <button class="nav-item" data-view="quiz"><span class="ni">✓</span>闪卡自测</button>
+      <button class="nav-item" data-view="glossary"><span class="ni">☰</span>术语速查</button>
+    </div>
+    <div class="nav-group">
+      <div class="nav-label">教材章节 <span class="nav-hint">10 章</span></div>
+      <div id="chapterNav"></div>
+    </div>
+    <div class="nav-group">
+      <div class="nav-label">扩展课程 <span class="nav-hint">其它书</span></div>
+      <div id="courseNav"></div>
+    </div>
+    <div class="side-foot">
+      <div class="side-note">纯前端 · 离线可用 · 进度自动保存在本机</div>
+      <button id="resetBtn" class="link-btn">重置学习进度</button>
+    </div>
+  </nav>
+
+  <main class="content" id="view"></main>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="data/roadmap.js"></script>
+<script src="data/book.js"></script>
+<script src="data/courses.js"></script>
+<script src="data/huawei.js"></script>
+<script src="data/quiz.js"></script>
+<script src="data/quiz_extra.js"></script>
+<script src="js/waveforms.js"></script>
+<script src="js/calc.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
