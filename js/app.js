@@ -11,6 +11,10 @@
   const DEEP = window.DEEP || {};
   const TUTORIAL = window.TUTORIAL || {};
   const ENV = window.ENV || { meta: {}, chapters: [] };
+  const TEXTBOOKS = window.TEXTBOOKS || {};
+  const FIGURES = window.FIGURES || { items: {}, html: () => '' };
+  const EXPS = window.EXPERIMENTS || { items: {}, order: [] };
+  const EXPUI = window.EXPERIMENTS_UI || null;
   const QUIZ = (window.QUIZ || []).concat(window.QUIZ_EXTRA || [], window.QUIZ_ENV || []);
   const ALLCH = BOOK.chapters.concat(COURSES.chapters, ENV.chapters);
   const chOf = id => ALLCH.find(c => c.id === id);
@@ -20,10 +24,12 @@
   const def = {
     marked: {}, answered: {}, wrong: [], theme: 'light', fs: 16, deepOpen: {},
     tutOpen: {}, exOpen: {}, exAns: {},
-    view: 'home', lab: 'rectifier', quizFilter: 'all', quizOrder: [], quizIdx: 0, quizDone: false
+    tbBook: {}, tbEx: {}, tbAns: {}, tbExp: {},
+    view: 'home', lab: 'rectifier', exp: 'exp-ohm', quizFilter: 'all', quizOrder: [], quizIdx: 0, quizDone: false
   };
   let S = load();
   let labParams = {};
+  window.PERENDER = (keep) => render(keep);
   let quizAnswered = false;   // 当前题是否已作答
 
   function load() {
@@ -50,6 +56,10 @@
       : v === 'huawei' ? viewHuawei()
       : v === 'env' ? viewEnv()
       : v === 'envtools' ? (window.ENVTOOLS ? ENVTOOLS.render() : '<div class="card">工具未加载</div>')
+      : v === 'exp' ? (EXPUI ? EXPUI.view(S.exp) : '<div class="card">实验台未加载</div>')
+      : v.startsWith('exp:') ? (EXPUI ? EXPUI.view(v.slice(4)) : '<div class="card">实验台未加载</div>')
+      : v === 'textbooks' ? viewTextbooks()
+      : v.startsWith('tb:') ? viewTextbook(v.slice(3))
       : v.startsWith('ch:') ? viewChapter(v.slice(3))
       : viewHome();
     $('#view').innerHTML = html;
@@ -61,12 +71,15 @@
     if (v === 'lab') drawLab();
     if (v === 'calc') $$('.calc-item').forEach(bindCalc);
     if (window.ENVTOOLS && v === 'envtools') ENVTOOLS.bind($('#view'));
+    if (EXPUI && (v === 'exp' || v.startsWith('exp:') || v.startsWith('tb:'))) {
+      EXPUI.bind($('#view')); EXPUI.drawAll($('#view'));
+    }
     if (!keepScroll) scrollTop();
   }
   function scrollTop() { try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) {} document.documentElement.scrollTop = 0; document.body.scrollTop = 0; }
   function openDrawer() { $('#sidebar').classList.add('open'); $('#drawerMask').classList.add('show'); document.body.classList.add('drawer-open'); }
   function closeDrawer() { $('#sidebar').classList.remove('open'); $('#drawerMask').classList.remove('show'); document.body.classList.remove('drawer-open'); }
-  function go(v) { S.view = v; save(); closeDrawer(); render(); }
+  function go(v) { S.view = v; if (v.startsWith('exp:')) S.exp = v.slice(4); save(); closeDrawer(); render(); }
   function applyPrefs() {
     document.documentElement.dataset.theme = S.theme;
     document.documentElement.style.fontSize = S.fs + 'px';
@@ -81,24 +94,48 @@
     $('#chapterNav').innerHTML = navHtml(BOOK.chapters);
     const cn = $('#courseNav'); if (cn) cn.innerHTML = navHtml(COURSES.chapters);
     const en = $('#envNav'); if (en && window.ENV) en.innerHTML = navHtml(ENV.chapters);
+    const tn = $('#textbookNav');
+    if (tn) tn.innerHTML = Object.keys(TEXTBOOKS).map((k, i) => {
+      const b = TEXTBOOKS[k], read = S.tbBook[k] || 0;
+      return '<button class="nav-ch ' + (S.view === 'tb:' + k || (S.view.startsWith('tb:') && S.view.split(':')[1] === k) ? 'active' : '') + '" data-view="tb:' + k + '">' +
+        '<span class="num">E' + (i + 1) + '</span><span class="ntxt">' + esc(b.book.replace(/《.*?》/, '').trim() || b.book) + '</span>' +
+        (read ? '<span class="done">' + read + '/' + b.chapters.length + '</span>' : '') + '</button>';
+    }).join('');
   }
 
   /* ---------------- 首页 ---------------- */
   function viewHome() {
     const acc = answeredCount() ? Math.round(correctCount() / answeredCount() * 100) : 0;
-    return '<div class="hero"><span class="eyebrow">离线 · 参数化 · 岗位导向</span>' +
-      '<h1>把《电力电子技术》读成「可调的波形」</h1>' +
-      '<p>教材十章 + 其它七门扩展课程（每门含从零讲起的系统讲义、完整例题与课后练习）+ 华为数字能源岗位模块 + 整机环境搭建十大专题（含 DTS 变压器柜）：知识卡片、系统讲义、精讲长文、工程表、参数化波形、公式速算与自测题。每一章都标了它在数采 / SPPC2000 / 整机3仿真 / PCS / 可编程源台架上对应什么。' +
-      '建议路线：<b>先读系统讲义建立完整框架 → 玩波形实验室看参数怎么变 → 用知识卡片速查与精讲深挖 → 用工程表和速算器搭环境 → 闪卡自测查漏</b>。</p>' +
+    const st = tbStat();
+    return '<div class="hero"><span class="eyebrow">离线 · 按书逐章 · 图文并茂 · 可动手操作</span>' +
+      '<h1>把《电力电子技术》和六本配套书读成「可调的波形与实验」</h1>' +
+      '<p>以王兆安《电力电子技术》十章为主线，配套 6 本真实教材/规范按原书目录逐章精读（邱关源《电路》、郑君里《信号与系统》、胡寿松《自动控制原理》、汤蕴璆《电机学》、张兴《PWM整流器及其控制》，以及标准用例与设备操作手册），外加华为数字能源岗位模块与整机环境搭建十大专题（含 DTS 变压器柜）。每章都有真实节次目录、逐节精讲、矢量教学图、完整例题、课后练习与可动手实验台，全部标注在数采 / SPPC2000 / 整机3仿真 / PCS / 可编程源台架上对应什么。' +
+      '建议路线：<b>按真实教材目录逐章精读 → 打开配套图解看懂机理 → 在实验台拖参数复现 → 用知识卡片和速算器速查 → 用工程表和 SOP 搭环境 → 闪卡自测查漏</b>。</p>' +
       '<div class="stat-row">' +
+      '<div class="stat"><b>' + st.ch + '</b><span>真实教材章</span></div>' +
+      '<div class="stat"><b>' + st.sec + '</b><span>原书真实小节</span></div>' +
+      '<div class="stat"><b>' + st.les + '</b><span>逐节精讲</span></div>' +
+      '<div class="stat"><b>' + st.fig + '</b><span>矢量教学图</span></div>' +
+      '<div class="stat"><b>' + st.exp + '</b><span>可操作实验</span></div>' +
       '<div class="stat"><b>' + ALLCH.length + '</b><span>知识模块</span></div>' +
-      '<div class="stat"><b>' + Object.values(TUTORIAL).reduce((a, t) => a + (t.sections || []).length, 0) + '</b><span>讲义小节</span></div>' +
-      '<div class="stat"><b>' + totalCards() + '</b><span>知识卡片</span></div>' +
-      '<div class="stat"><b>' + WF.labs.length + '</b><span>参数化波形</span></div>' +
-      '<div class="stat"><b>' + CALCS.length + '</b><span>公式速算</span></div>' +
       '<div class="stat"><b>' + QUIZ.length + '</b><span>自测题</span></div>' +
       '<div class="stat"><b>' + acc + '%</b><span>自测正确率</span></div>' +
       '</div></div>' +
+      '<div class="sec-title">按真实教材逐章精读 <span class="tag blue">' + st.ch + ' 章 · ' + st.sec + ' 个真实小节 · 图文并茂 + 配套实验</span></div>' +
+      '<div class="grid g3">' + Object.keys(TEXTBOOKS).map((k, i) => {
+        const b = TEXTBOOKS[k], secs = b.chapters.reduce((a, c) => a + (c.sections || []).length, 0);
+        return '<div class="ch-tile" data-act="tbopen" data-id="' + k + '">' +
+          '<div class="tno">E' + (i + 1) + ' · 真实目录 · ' + b.chapters.length + ' 章 / ' + secs + ' 节</div>' +
+          '<h4>' + esc(b.book) + '</h4><p>' + esc(b.tagline || '') + '</p>' +
+          '<div class="bar"><i style="width:' + ((S.tbBook[k] || 0) / b.chapters.length * 100) + '%"></i></div></div>';
+      }).join('') + '</div>' +
+      '<div class="sec-title">可操作实验台 <span class="tag warn">' + st.exp + ' 个交互实验 · 拖参数出判据</span></div>' +
+      '<div class="grid g4">' +
+      quick('⚗', '打开实验台', 'CT 负荷 / 采样混叠 / DFT / SVPWM / VSG / DTS 柜 / LVRT…', 'exp') +
+      quick('▤', '真实教材目录', '按邱关源、郑君里、胡寿松、汤蕴璆、张兴原书章节学', 'textbooks') +
+      quick('∿', '波形实验室', '拖 α / D / m 看波形怎么变', 'lab') +
+      quick('∑', '公式速算器', '填参数直接出结果与判据', 'calc') +
+      '</div>' +
       '<div class="sec-title">教材十章速览 <span class="tag blue">点击进章</span></div>' +
       '<div class="grid g4">' + BOOK.chapters.map(tile).join('') + '</div>' +
       '<div class="sec-title">扩展课程 · 其它书的系统讲义 <span class="tag teal">每门 6 节讲义 + 完整例题 + 练习</span></div>' +
@@ -228,6 +265,101 @@
       '<div class="ch-nav">' +
       (idx > 0 ? '<button class="btn" data-act="chapter" data-id="' + ALLCH[idx - 1].id + '">← ' + esc(ALLCH[idx - 1].title) + '</button>' : '<span></span>') +
       (idx < ALLCH.length - 1 ? '<button class="btn" data-act="chapter" data-id="' + ALLCH[idx + 1].id + '">' + esc(ALLCH[idx + 1].title) + ' →</button>' : '<span></span>') +
+      '</div>';
+  }
+
+  /* ---------------- 真实教材逐章精读：按原书目录组织 + 图解 + 可操作实验 ---------------- */
+  function tbStat() {
+    let ch = 0, sec = 0, les = 0, ex = 0, eq = 0;
+    Object.values(TEXTBOOKS).forEach(b => b.chapters.forEach(c => {
+      ch++; sec += (c.sections || []).length; les += (c.lessons || []).length;
+      if (c.example) ex++; eq += (c.exercises || []).length;
+    }));
+    return { ch, sec, les, ex, eq, fig: Object.keys(FIGURES.items || {}).length, exp: EXPS.order.length };
+  }
+  function viewTextbooks() {
+    const st = tbStat();
+    return '<div class="page-head"><span class="eyebrow">按真实教材目录逐章精读</span><h1>不再「讲个大概」，按书一节一节学透</h1>' +
+      '<p>每本书严格按原版教材章节目次重排：先列真实小节目录，再逐节讲清机理与公式、标出对应你岗位的用法，配矢量教学图、完整例题、课后练习与可动手实验台。共 ' +
+      st.ch + ' 章、' + st.sec + ' 个真实小节、' + st.les + ' 节讲解、' + st.ex + ' 道例题、' + st.eq + ' 道练习、' + st.fig + ' 张图解、' + st.exp + ' 个可操作实验。</p></div>' +
+      Object.keys(TEXTBOOKS).map((k, i) => {
+        const b = TEXTBOOKS[k], read = S.tbBook[k] || 0;
+        const secs = b.chapters.reduce((a, c) => a + (c.sections || []).length, 0);
+        const exps = [...new Set(b.chapters.map(c => c.exp).filter(Boolean))];
+        return '<div class="tb-book"><div class="tb-book-head"><div><span class="tag blue">E' + (i + 1) + '</span> ' +
+          '<span class="tag teal">' + b.chapters.length + ' 章 · ' + secs + ' 真实小节</span> ' +
+          (read ? '<span class="tag">已读到第 ' + (read + 1) + ' 章</span>' : '') +
+          '<h3>' + esc(b.book) + '</h3><div class="small muted">' + esc([b.author, b.pub].filter(Boolean).join(' · ')) + '</div>' +
+          '<p>' + esc(b.tagline || '') + '</p></div>' +
+          '<button class="btn primary" data-act="tbopen" data-id="' + k + '">开始逐章精读 →</button></div>' +
+          '<div class="small" style="background:var(--accent-soft);border-radius:8px;padding:9px 12px;line-height:1.8">' + esc(b.how || '') + '</div>' +
+          '<div class="tb-chgrid">' + b.chapters.map((c, j) =>
+            '<button class="tb-chbtn ' + (c.level === '精读' ? 'key' : '') + '" data-act="tbchapter" data-id="' + k + ':' + j + '">' +
+            '<span class="tb-ch-no">' + esc(c.no) + '</span><b>' + esc(c.title) + '</b>' +
+            '<small>' + (c.sections || []).length + ' 节 · ' + (c.level || '通读') + (c.exp ? ' · 含实验' : '') + '</small></button>').join('') + '</div>' +
+          (exps.length ? '<div class="small muted" style="margin-top:9px">配套实验：' + exps.map(x => '<button class="link-btn" data-act="experiment" data-id="' + x + '">' + esc((EXPS.items[x] || {}).title || x) + '</button>').join(' · ') + '</div>' : '') +
+          '</div>';
+      }).join('');
+  }
+  function viewTextbook(key) {
+    const parts = key.split(':'), bid = parts[0];
+    const b = TEXTBOOKS[bid]; if (!b) return viewTextbooks();
+    const idx = parts[1] !== undefined ? Math.max(0, Math.min(b.chapters.length - 1, Number(parts[1]) || 0)) : (S.tbBook[bid] || 0);
+    S.tbBook[bid] = idx;
+    const c = b.chapters[idx], bIdx = Object.keys(TEXTBOOKS).indexOf(bid);
+    const figIds = (c.figs || []).filter(f => FIGURES.get(f));
+    const exKey = bid + ':' + idx, exOpen = !!S.tbEx[exKey];
+    const ex = c.example;
+    const expId = c.exp && EXPS.items[c.exp] ? c.exp : (b.chapters.find(x => x.exp && EXPS.items[x.exp]) || {}).exp;
+    return '<div class="tb-top"><button class="link-btn" data-act="go" data-id="textbooks">← 返回全部真实教材</button>' +
+      '<span class="tag blue">E' + (bIdx + 1) + ' · ' + esc(b.book) + '</span></div>' +
+      '<div class="ch-header"><h1><span class="ch-no">' + esc(c.no) + '</span>' + esc(c.title) + '</h1>' +
+      '<div><span class="tag ' + (c.level === '精读' ? 'blue' : 'teal') + '">' + esc(c.level || '通读') + '</span> ' +
+      '<span class="tag">第 ' + (idx + 1) + ' / ' + b.chapters.length + ' 章</span> ' +
+      '<span class="tag teal">' + (c.sections || []).length + ' 个真实小节</span></div>' +
+      '<div class="ch-meta"><div><b>本章讲什么</b>' + esc(c.summary || '') + '</div>' +
+      '<div class="job"><b>对应你的岗位</b>' + esc(c.job || '') + '</div></div></div>' +
+      /* 目录树：全书章节快速跳转 */
+      '<details class="tb-tree"' + (parts[1] === undefined ? ' open' : '') + '><summary>《' + esc(b.book) + '》完整目录（' + b.chapters.length + ' 章）· 点击跳转</summary>' +
+      '<div class="tb-chgrid">' + b.chapters.map((x, j) =>
+        '<button class="tb-chbtn ' + (j === idx ? 'active' : '') + ' ' + (x.level === '精读' ? 'key' : '') + '" data-act="tbchapter" data-id="' + bid + ':' + j + '">' +
+        '<span class="tb-ch-no">' + esc(x.no) + '</span><b>' + esc(x.title) + '</b>' +
+        '<small>' + (x.sections || []).length + ' 节 · ' + (x.level || '通读') + '</small></button>').join('') + '</div></details>' +
+      /* 真实节次目录 */
+      '<div class="sec-title">原书节次目录 <span class="tag">' + (c.sections || []).length + ' 节</span></div>' +
+      '<div class="card tb-sections">' + (c.sections || []).map((s, k) => '<div class="tb-secitem"><span>' + (k + 1) + '</span>' + esc(s) + '</div>').join('') + '</div>' +
+      /* 逐节精讲 */
+      ((c.lessons || []).length ? '<div class="sec-title">逐节精讲 · 按原书顺序读懂 <span class="tag blue">' + c.lessons.length + ' 节</span></div>' +
+        '<div class="tut-body">' + c.lessons.map(l =>
+          '<div class="tsec"><h4>' + esc(l.h) + '</h4><p>' + (l.p || '') + '</p>' +
+          (l.formula ? '<div class="teq-formula">' + esc(l.formula) + '</div>' : '') +
+          (l.warn ? '<div class="tb-warn">⚠ ' + esc(l.warn) + '</div>' : '') + '</div>').join('') + '</div>' : '') +
+      /* 教学图解 */
+      (figIds.length ? '<div class="sec-title">配套教学图解 <span class="tag teal">' + figIds.length + ' 张</span></div>' +
+        '<div class="tb-figgrid">' + figIds.map(f => FIGURES.html(f)).join('') + '</div>' : '') +
+      /* 可操作实验 */
+      (expId ? '<div class="sec-title">动手做一遍 · 配套可操作实验 <span class="tag warn">' + esc(EXPS.items[expId].title) + '</span></div>' +
+        '<div class="card" style="padding:0;border:0;background:transparent;box-shadow:none">' + EXPUI.panel(expId, true) + '</div>' : '') +
+      /* 完整例题 */
+      (ex ? '<div class="sec-title">完整例题 · 跟着算一遍</div>' +
+        '<div class="tex"><button class="tex-toggle" data-act="tbex" data-id="' + exKey + '"><span>▸ ' + esc(ex.t || '本章例题') + '</span>' +
+        '<span class="ar">' + (exOpen ? '▲ 收起解答' : '▼ 展开分步解答') + '</span></button>' +
+        (exOpen ? '<div class="tex-body"><div class="tq"><b>题目</b>' + esc(ex.q) + '</div>' +
+          '<ol class="tsteps">' + (ex.steps || []).map(s => '<li>' + esc(s) + '</li>').join('') + '</ol>' +
+          '<div class="tans"><b>答案：</b>' + esc(ex.ans) + '</div></div>' : '') + '</div>' : '') +
+      /* 课后练习 */
+      ((c.exercises || []).length ? '<div class="sec-title">课后练习 · 先自己做再看答案 <span class="tag">' + c.exercises.length + ' 题</span></div>' +
+        '<div class="card">' + c.exercises.map((e, j) => {
+          const k = exKey + ':' + j, on = !!S.tbAns[k];
+          return '<div class="teq"><div class="teq-q"><b>练 ' + (j + 1) + '</b>' + esc(e.q) + '</div>' +
+            '<button class="btn sm ghost" data-act="tbans" data-id="' + k + '">' + (on ? '收起答案' : '查看答案') + '</button>' +
+            (on ? '<div class="teq-a"><b>参考答案：</b>' + esc(e.a) + '<br><span class="muted">' + esc(e.exp || '') + '</span></div>' : '') + '</div>';
+        }).join('') + '</div>' : '') +
+      ((c.terms || []).length ? '<div class="sec-title">本章术语</div><div class="card"><div class="terms">' +
+        c.terms.map(t => '<span class="term">' + esc(t) + '</span>').join('') + '</div></div>' : '') +
+      '<div class="ch-nav">' +
+      (idx > 0 ? '<button class="btn" data-act="tbchapter" data-id="' + bid + ':' + (idx - 1) + '">← ' + esc(b.chapters[idx - 1].no + ' ' + b.chapters[idx - 1].title) + '</button>' : '<span></span>') +
+      (idx < b.chapters.length - 1 ? '<button class="btn" data-act="tbchapter" data-id="' + bid + ':' + (idx + 1) + '">' + esc(b.chapters[idx + 1].no + ' ' + b.chapters[idx + 1].title) + ' →</button>' : '<span></span>') +
       '</div>';
   }
 
@@ -483,6 +615,34 @@
       });
       (c.steps || []).forEach(s => { if ((s.t + s.d).toLowerCase().includes(q)) out.push({ t: 'SOP：' + s.t, s: s.d, v: 'ch:' + c.id, tag: '步骤' }); });
     });
+    Object.keys(TEXTBOOKS).forEach(bid => {
+      const b = TEXTBOOKS[bid];
+      if ((b.book + ' ' + (b.tagline || '')).toLowerCase().includes(q)) out.push({ t: b.book, s: b.tagline || '', v: 'tb:' + bid, tag: '真实教材' });
+      b.chapters.forEach((c, j) => {
+        const v = 'tb:' + bid + ':' + j, tag = 'E' + (Object.keys(TEXTBOOKS).indexOf(bid) + 1) + ' ' + c.no;
+        if ((c.no + c.title + (c.summary || '') + (c.job || '')).toLowerCase().includes(q))
+          out.push({ t: tag + ' ' + c.title, s: (c.summary || '').slice(0, 100), v, tag: '教材目录' });
+        (c.sections || []).forEach(s => { if (s.toLowerCase().includes(q)) out.push({ t: s, s: tag + ' ' + c.title, v, tag: '原书节次' }); });
+        (c.lessons || []).forEach(l => {
+          if ((l.h + strip(l.p || '') + (l.formula || '') + (l.warn || '')).toLowerCase().includes(q))
+            out.push({ t: l.h, s: strip(l.p || '').slice(0, 100), v, tag: '逐节精讲' });
+        });
+        if (c.example && (c.example.t + c.example.q + c.example.ans).toLowerCase().includes(q))
+          out.push({ t: '例题：' + (c.example.t || c.title), s: c.example.q.slice(0, 100), v, tag: '教材例题' });
+        (c.exercises || []).forEach(e => {
+          if ((e.q + e.a).toLowerCase().includes(q)) out.push({ t: '练习：' + e.q.slice(0, 42), s: e.a, v, tag: '教材练习' });
+        });
+      });
+    });
+    Object.keys(FIGURES.items || {}).forEach(fid => {
+      const it = FIGURES.items[fid];
+      if ((it.title + ' ' + it.caption).toLowerCase().includes(q)) out.push({ t: '图解：' + it.title, s: it.caption.slice(0, 100), v: 'textbooks', tag: '教学图解' });
+    });
+    EXPS.order.forEach(eid => {
+      const it = EXPS.items[eid]; if (!it) return;
+      if ((it.title + ' ' + (it.desc || '') + ' ' + (it.tag || '') + ' ' + (it.book || '')).toLowerCase().includes(q))
+        out.push({ t: '实验：' + it.title, s: (it.desc || '').slice(0, 100), v: 'exp:' + eid, tag: '可操作实验' });
+    });
     if (ENV.meta && (ENV.meta.subtitle || '').toLowerCase().includes(q)) out.push({ t: '整机环境搭建 · 总览', s: ENV.meta.subtitle, v: 'env', tag: '专题' });
     if ('拓扑 网线 ip vlan 线缆 机柜 时序 隔离 sops 搭建工具'.includes(q)) out.push({ t: '搭建工具与图纸', s: '整机拓扑 / 线径速算 / IP 规划 / U 位 / 切换时序', v: 'envtools', tag: '工具' });
     QUIZ.forEach(x => { if ((x.q + x.exp).toLowerCase().includes(q)) out.push({ t: x.q.slice(0, 46), s: '自测题 · ' + chTitle(x.ch), v: 'quiz', tag: '题目' }); });
@@ -501,7 +661,7 @@
   /* ---------------- 事件 ---------------- */
   function init() {
     $('#brandHome').addEventListener('click', () => go('home'));
-    $('#themeBtn').addEventListener('click', () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; save(); applyPrefs(); toast('已切换到' + (S.theme === 'dark' ? '深色' : '浅色') + '主题'); if (S.view === 'lab') drawLab(); });
+    $('#themeBtn').addEventListener('click', () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; save(); applyPrefs(); toast('已切换到' + (S.theme === 'dark' ? '深色' : '浅色') + '主题'); if (S.view === 'lab') drawLab(); if (EXPUI) EXPUI.drawAll($('#view')); });
     $('#fsPlus').addEventListener('click', () => { S.fs = Math.min(22, S.fs + 2); save(); applyPrefs(); });
     $('#fsMinus').addEventListener('click', () => { S.fs = Math.max(12, S.fs - 2); save(); applyPrefs(); });
     $('#resetBtn').addEventListener('click', () => { if (confirm('确定重置所有学习进度（标记、答题记录、错题本）吗？')) { S = Object.assign({}, def); localStorage.removeItem(KEY); save(); render(); toast('进度已重置'); } });
@@ -537,6 +697,11 @@
       const a = t.dataset.act, id = t.dataset.id;
       if (a === 'go' || a === 'open') go(a === 'open' ? 'ch:' + id : id);
       else if (a === 'chapter') go('ch:' + id);
+      else if (a === 'experiment') { S.exp = id; go('exp:' + id); }
+      else if (a === 'tbopen') go('tb:' + id);
+      else if (a === 'tbchapter') go('tb:' + id);
+      else if (a === 'tbex') { S.tbEx[id] = !S.tbEx[id]; save(); render(true); return; }
+      else if (a === 'tbans') { S.tbAns[id] = !S.tbAns[id]; save(); render(true); return; }
       else if (a === 'deep') { S.deepOpen[id] = !S.deepOpen[id]; save(); render(true); return; }
       else if (a === 'tut') { S.tutOpen[id] = !S.tutOpen[id]; save(); render(true); return; }
       else if (a === 'tex') { S.exOpen[id] = !S.exOpen[id]; save(); render(true); return; }
@@ -574,7 +739,7 @@
         labParams[e.target.dataset.p] = Number(e.target.value); drawLab();
       }
     });
-    window.addEventListener('resize', () => { if (window.innerWidth > 820) closeDrawer(); if (S.view === 'lab') drawLab(); });
+    window.addEventListener('resize', () => { if (window.innerWidth > 820) closeDrawer(); if (S.view === 'lab') drawLab(); if (EXPUI) EXPUI.drawAll($('#view')); });
     // 支持 ?v=视图&lab=波形 直达（纯前端，不影响离线使用）
     const qs = new URLSearchParams(location.search);
     if (qs.get('v')) S.view = qs.get('v');
