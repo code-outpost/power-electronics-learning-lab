@@ -9,6 +9,7 @@
 <body>
 
 <header class="topbar">
+  <button class="menu-btn" id="menuBtn" aria-label="打开导航菜单">☰</button>
   <div class="brand" id="brandHome">
     <span class="brand-mark">PE</span>
     <div class="brand-txt">
@@ -34,26 +35,35 @@
 
 <div class="layout">
   <nav class="sidebar" id="sidebar">
-    <div class="nav-group">
-      <div class="nav-label">总览</div>
+    <div class="nav-group" data-group="overview">
+      <div class="nav-label">总览 <span class="nav-hint">点击标题可折叠</span></div>
+      <div class="nav-items">
       <button class="nav-item" data-view="home"><span class="ni">⌂</span>学习台首页</button>
       <button class="nav-item" data-view="roadmap"><span class="ni">◈</span>书单与岗位路线</button>
       <button class="nav-item" data-view="huawei"><span class="ni">◆</span>华为数字能源</button>
+      <button class="nav-item" data-view="env"><span class="ni">▣</span>整机环境搭建</button>
+      <button class="nav-item" data-view="envtools"><span class="ni">⊞</span>搭建工具与图纸</button>
       <button class="nav-item" data-view="lab"><span class="ni">∿</span>波形实验室</button>
       <button class="nav-item" data-view="calc"><span class="ni">∑</span>公式速算器</button>
       <button class="nav-item" data-view="quiz"><span class="ni">✓</span>闪卡自测</button>
       <button class="nav-item" data-view="glossary"><span class="ni">☰</span>术语速查</button>
+      </div>
     </div>
-    <div class="nav-group">
+    <div class="nav-group" data-group="book">
       <div class="nav-label">教材章节 <span class="nav-hint">10 章</span></div>
       <div id="chapterNav"></div>
     </div>
-    <div class="nav-group">
+    <div class="nav-group" data-group="course">
       <div class="nav-label">扩展课程 <span class="nav-hint">其它书</span></div>
       <div id="courseNav"></div>
     </div>
+    <div class="nav-group" data-group="env">
+      <div class="nav-label">整机环境专题 <span class="nav-hint">搭建 / 布线 / 网络</span></div>
+      <div id="envNav"></div>
+    </div>
     <div class="side-foot">
       <div class="side-note">纯前端 · 离线可用 · 进度自动保存在本机</div>
+      <div class="side-note" id="sideProgress" style="color:var(--accent);font-weight:700;margin-top:4px"></div>
       <button id="resetBtn" class="link-btn">重置学习进度</button>
     </div>
   </nav>
@@ -61,16 +71,31 @@
   <main class="content" id="view"></main>
 </div>
 
+<div class="drawer-mask" id="drawerMask"></div>
+<nav class="bottom-nav" id="bottomNav">
+  <button data-view="home"><i>⌂</i><span>首页</span></button>
+  <button data-view="env"><i>▣</i><span>整机环境</span></button>
+  <button data-view="envtools"><i>⊞</i><span>搭建工具</span></button>
+  <button data-view="quiz"><i>✓</i><span>自测</span></button>
+  <button id="moreBtn"><i>☰</i><span>全部</span></button>
+</nav>
+<button class="to-top" id="toTop" title="回到顶部">↑</button>
+
 <div id="toast" class="toast"></div>
 
 <script src="data/roadmap.js"></script>
 <script src="data/book.js"></script>
 <script src="data/courses.js"></script>
 <script src="data/huawei.js"></script>
+<script src="data/deep.js"></script>
+<script src="data/env.js"></script>
+<script src="data/env_build.js"></script>
 <script src="data/quiz.js"></script>
 <script src="data/quiz_extra.js"></script>
+<script src="data/quiz_env.js"></script>
 <script src="js/waveforms.js"></script>
 <script src="js/calc.js"></script>
+<script src="js/envtools.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

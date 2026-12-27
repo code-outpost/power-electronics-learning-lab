@@ -13,8 +13,11 @@
     };
   }
   function setup(cv, h) {
-    cv.width = W; cv.height = h;
+    // 按设备像素比提升位图分辨率，桌面高分屏不再发虚；绘制坐标系仍为 0..W / 0..h
+    const dpr = Math.min(2, (window.devicePixelRatio || 1));
+    cv.width = W * dpr; cv.height = h * dpr;
     const c = cv.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const C = palette();
     c.fillStyle = C.bg; c.fillRect(0, 0, W, h);
     c.font = '12px -apple-system, "Microsoft YaHei", sans-serif';

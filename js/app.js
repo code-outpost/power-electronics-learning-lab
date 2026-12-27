@@ -8,14 +8,16 @@
   const strip = s => String(s).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
   const COURSES = window.COURSES || { chapters: [] };
   const HW = window.HUAWEI;
-  const QUIZ = (window.QUIZ || []).concat(window.QUIZ_EXTRA || []);
-  const ALLCH = BOOK.chapters.concat(COURSES.chapters);
+  const DEEP = window.DEEP || {};
+  const ENV = window.ENV || { meta: {}, chapters: [] };
+  const QUIZ = (window.QUIZ || []).concat(window.QUIZ_EXTRA || [], window.QUIZ_ENV || []);
+  const ALLCH = BOOK.chapters.concat(COURSES.chapters, ENV.chapters);
   const chOf = id => ALLCH.find(c => c.id === id);
   const chTitle = id => (chOf(id) || {}).title || (id === 'hw' ? '华为数字能源' : id);
   const totalCards = () => ALLCH.reduce((a, c) => a + c.cards.length, 0);
 
   const def = {
-    marked: {}, answered: {}, wrong: [], theme: 'light', fs: 16,
+    marked: {}, answered: {}, wrong: [], theme: 'light', fs: 16, deepOpen: {},
     view: 'home', lab: 'rectifier', quizFilter: 'all', quizOrder: [], quizIdx: 0, quizDone: false
   };
   let S = load();
@@ -33,7 +35,7 @@
   function answeredCount() { return Object.keys(S.answered).length; }
 
   /* ---------------- 视图 ---------------- */
-  function render() {
+  function render(keepScroll) {
     applyPrefs();
     buildNav();
     const v = S.view;
@@ -44,17 +46,25 @@
       : v === 'quiz' ? viewQuiz()
       : v === 'glossary' ? viewGlossary()
       : v === 'huawei' ? viewHuawei()
+      : v === 'env' ? viewEnv()
+      : v === 'envtools' ? (window.ENVTOOLS ? ENVTOOLS.render() : '<div class="card">工具未加载</div>')
       : v.startsWith('ch:') ? viewChapter(v.slice(3))
       : viewHome();
     $('#view').innerHTML = html;
     $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === v));
     $$('.nav-ch').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+    $$('.bottom-nav button[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === v));
     $('#progressPill').textContent = markedCount() + ' / ' + totalCards() + ' 已掌握';
+    const sp = $('#sideProgress'); if (sp) sp.textContent = '已掌握 ' + markedCount() + ' / ' + totalCards() + ' 张卡片';
     if (v === 'lab') drawLab();
     if (v === 'calc') $$('.calc-item').forEach(bindCalc);
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    if (window.ENVTOOLS && v === 'envtools') ENVTOOLS.bind($('#view'));
+    if (!keepScroll) scrollTop();
   }
-  function go(v) { S.view = v; save(); render(); }
+  function scrollTop() { try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) {} document.documentElement.scrollTop = 0; document.body.scrollTop = 0; }
+  function openDrawer() { $('#sidebar').classList.add('open'); $('#drawerMask').classList.add('show'); document.body.classList.add('drawer-open'); }
+  function closeDrawer() { $('#sidebar').classList.remove('open'); $('#drawerMask').classList.remove('show'); document.body.classList.remove('drawer-open'); }
+  function go(v) { S.view = v; save(); closeDrawer(); render(); }
   function applyPrefs() {
     document.documentElement.dataset.theme = S.theme;
     document.documentElement.style.fontSize = S.fs + 'px';
@@ -68,6 +78,7 @@
     }).join('');
     $('#chapterNav').innerHTML = navHtml(BOOK.chapters);
     const cn = $('#courseNav'); if (cn) cn.innerHTML = navHtml(COURSES.chapters);
+    const en = $('#envNav'); if (en && window.ENV) en.innerHTML = navHtml(ENV.chapters);
   }
 
   /* ---------------- 首页 ---------------- */
@@ -75,8 +86,8 @@
     const acc = answeredCount() ? Math.round(correctCount() / answeredCount() * 100) : 0;
     return '<div class="hero"><span class="eyebrow">离线 · 参数化 · 岗位导向</span>' +
       '<h1>把《电力电子技术》读成「可调的波形」</h1>' +
-      '<p>教材十章 + 其它七门扩展课程 + 华为数字能源岗位模块：知识卡片、参数化波形、公式速算与自测题。每一章都标了它在数采 / SPPC2000 / 整机3仿真 / PCS / 可编程源台架上对应什么。' +
-      '建议路线：<b>先玩波形实验室建立直觉 → 按章读卡片（教材 + 扩展课程）→ 用速算器核对公式 → 闪卡自测查漏</b>。</p>' +
+      '<p>教材十章 + 其它七门扩展课程 + 华为数字能源岗位模块 + 整机环境搭建九大专题：知识卡片、精讲长文、工程表、参数化波形、公式速算与自测题。每一章都标了它在数采 / SPPC2000 / 整机3仿真 / PCS / 可编程源台架上对应什么。' +
+      '建议路线：<b>先玩波形实验室建立直觉 → 按章读卡片与精讲 → 用工程表搭环境 → 速算器核对公式 → 闪卡自测查漏</b>。</p>' +
       '<div class="stat-row">' +
       '<div class="stat"><b>' + ALLCH.length + '</b><span>知识模块</span></div>' +
       '<div class="stat"><b>' + totalCards() + '</b><span>知识卡片</span></div>' +
@@ -89,8 +100,17 @@
       '<div class="grid g4">' + BOOK.chapters.map(tile).join('') + '</div>' +
       '<div class="sec-title">扩展课程 · 其它书的核心内容 <span class="tag teal">对应书单第 1~4 层</span></div>' +
       '<div class="grid g4">' + COURSES.chapters.map(tile).join('') + '</div>' +
+      '<div class="sec-title">整机环境搭建 · 原理与设计理论 <span class="tag teal">并网 / 切换 / 黑启动 / 线 / 网 / IP / 隔离</span></div>' +
+      '<div class="grid g4">' + ENV.chapters.map(c => {
+        const done = c.cards.filter((_, i) => S.marked[c.id + ':' + i]).length;
+        return '<div class="ch-tile" data-act="open" data-id="' + c.id + '">' +
+          '<div class="tno">' + c.no + ' · ' + esc(c.tag) + '</div><h4>' + esc(c.title) + '</h4><p>' + esc(c.goal) + '</p>' +
+          '<div class="bar"><i style="width:' + (done / c.cards.length * 100) + '%"></i></div></div>';
+      }).join('') + '</div>' +
       '<div class="sec-title">快捷入口</div>' +
       '<div class="grid g4">' +
+      quick('▣', '整机环境搭建', '九大专题：原理 + 工程落法 + SOP', 'env') +
+      quick('⊞', '搭建工具与图纸', '拓扑 / 线径 / IP / U 位 / 切换时序', 'envtools') +
       quick('∿', '波形实验室', '拖 α / D / m 看波形怎么变', 'lab') +
       quick('∑', '公式速算器', '填参数直接出结果与判据', 'calc') +
       quick('◈', '书单与岗位路线', '除王兆安外还要补什么', 'roadmap') +
@@ -109,6 +129,30 @@
     return '<div class="ch-tile" data-act="go" data-id="' + v + '"><div class="tno">' + ico + '</div><h4>' + t + '</h4><p>' + d + '</p></div>';
   }
 
+  /* ---------------- 章节加深层：精讲 / 工程表 / SOP ---------------- */
+  function deepHtml(c) {
+    const d = DEEP[c.id] || c.deep; if (!d) return '';
+    const on = !!S.deepOpen[c.id];
+    return '<div class="sec-title">精讲 · 把这一章读厚 <span class="tag teal">机理 + 台架推导</span></div>' +
+      '<button class="deep-toggle" data-act="deep" data-id="' + c.id + '"><span>▤ ' + esc(d.title) + '</span><span class="ar">' + (on ? '▲ 收起' : '▼ 展开精讲') + '</span></button>' +
+      (on ? '<div class="deep-body"><p class="small muted" style="margin-bottom:14px">' + esc(d.intro || '') + '</p>' +
+        (d.sections || []).map(s => '<div class="dsec"><h4>' + esc(s.h) + '</h4><p>' + esc(s.p) + '</p>' +
+          (s.ul && s.ul.length ? '<ul>' + s.ul.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + '</div>').join('') +
+        (d.bench ? '<div class="bench"><b>台架判据：</b>' + esc(d.bench) + '</div>' : '') + '</div>' : '');
+  }
+  function tablesHtml(c) {
+    if (!c.tables || !c.tables.length) return '';
+    return '<div class="sec-title">工程表 / 可直接抄用 <span class="tag blue">' + c.tables.length + ' 张</span></div>' +
+      c.tables.map(t => '<div style="margin-bottom:16px"><div class="small" style="font-weight:700;margin:0 0 7px">' + esc(t.title) + '</div>' +
+        '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + t.head.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+        t.rows.map(r => '<tr>' + r.map(x => '<td>' + esc(x) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></div>').join('');
+  }
+  function stepsHtml(c) {
+    if (!c.steps || !c.steps.length) return '';
+    return '<div class="sec-title">搭建 SOP / 步骤 <span class="tag teal">' + c.steps.length + ' 步</span></div>' +
+      '<div class="card"><ol class="step-list">' + c.steps.map(s => '<li><b>' + esc(s.t) + '</b>　' + esc(s.d) + '</li>').join('') + '</ol></div>';
+  }
+
   /* ---------------- 章节 ---------------- */
   function viewChapter(id) {
     const c = chOf(id); if (!c) return viewHome();
@@ -116,13 +160,14 @@
     const done = c.cards.filter((_, i) => S.marked[c.id + ':' + i]).length;
     const lab = WF.labs.find(l => l.chapter === id);
     const typeName = { concept: '概念', compare: '对比', note: '要点', practice: '岗位注解' };
-    return '<div class="ch-header"><h1><span class="ch-no">CH ' + c.no + '</span>' + esc(c.title) + '</h1>' +
+    return '<div class="ch-header"><h1><span class="ch-no">' + (c.no.startsWith('T') ? c.no : 'CH ' + c.no) + '</span>' + esc(c.title) + '</h1>' +
       '<div><span class="tag blue">' + esc(c.tag) + '</span> <span class="tag teal">' + done + ' / ' + c.cards.length + ' 已掌握</span>' +
       (lab ? ' <span class="tag warn">含可调波形</span>' : '') + '</div>' +
       '<div class="ch-meta"><div><b>学完要能</b>' + esc(c.goal) + '</div><div class="job"><b>在你的岗位上</b>' + esc(c.job) + '</div></div></div>' +
       (lab ? '<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' +
         '<div><h3 style="margin:0 0 4px">∿ ' + esc(lab.name) + '</h3><div class="small muted">' + esc(lab.intro) + '</div></div>' +
         '<button class="btn primary" data-act="openlab" data-id="' + lab.id + '">打开波形实验室 →</button></div>' : '') +
+      deepHtml(c) +
       '<div class="sec-title">知识卡片 <span class="tag">标「已掌握」计入进度</span></div>' +
       '<div class="grid g2">' + c.cards.map((k, i) => {
         const key = c.id + ':' + i, on = !!S.marked[key];
@@ -135,6 +180,7 @@
       '<div class="sec-title">易错点 / 坑</div><div class="card">' + c.pitfalls.map((p, i) =>
         '<div class="pit"><span class="pn">⚠ ' + (i + 1) + '</span><span>' + esc(p) + '</span></div>').join('') + '</div>' +
       '<div class="sec-title">本章术语</div><div class="card"><div class="terms">' + c.terms.map(t => '<span class="term">' + esc(t) + '</span>').join('') + '</div></div>' +
+      tablesHtml(c) + stepsHtml(c) +
       '<div class="ch-nav">' +
       (idx > 0 ? '<button class="btn" data-act="chapter" data-id="' + ALLCH[idx - 1].id + '">← ' + esc(ALLCH[idx - 1].title) + '</button>' : '<span></span>') +
       (idx < ALLCH.length - 1 ? '<button class="btn" data-act="chapter" data-id="' + ALLCH[idx + 1].id + '">' + esc(ALLCH[idx + 1].title) + ' →</button>' : '<span></span>') +
@@ -239,6 +285,7 @@
     const filters = '<option value="all">全部题目</option><option value="wrong">只看错题</option>' +
       '<optgroup label="教材章节">' + BOOK.chapters.map(c => '<option value="ch:' + c.id + '">CH ' + c.no + ' ' + esc(c.title) + '</option>').join('') + '</optgroup>' +
       '<optgroup label="扩展课程">' + COURSES.chapters.map(c => '<option value="ch:' + c.id + '">' + c.no + ' ' + esc(c.title) + '</option>').join('') + '</optgroup>' +
+      '<optgroup label="整机环境专题">' + ENV.chapters.map(c => '<option value="ch:' + c.id + '">' + c.no + ' ' + esc(c.title) + '</option>').join('') + '</optgroup>' +
       '<option value="ch:hw">华为数字能源</option>';
     return '<div class="page-head"><span class="eyebrow">闪卡自测</span><h1>用题目查漏</h1><p>答完立刻给解析；错题自动进「只看错题」，进度保存在本机。</p></div>' +
       '<div class="quiz-wrap"><div class="qhead"><div class="qstat">' +
@@ -282,7 +329,7 @@
     return '<div class="page-head"><span class="eyebrow">术语速查</span><h1>中英术语与关键名词</h1>' +
       '<p>按章节汇总，方便看英文手册、IEEE/IEC 资料和厂商文档时对齐叫法。</p></div>' +
       '<div class="grid g2">' + ALLCH.map(c =>
-        '<div class="card"><h3>CH ' + c.no + ' ' + esc(c.title) + '</h3><div class="terms">' + c.terms.map(t => '<span class="term">' + esc(t) + '</span>').join('') + '</div></div>').join('') +
+        '<div class="card"><h3>' + (c.no.startsWith('T') ? c.no : 'CH ' + c.no) + ' ' + esc(c.title) + '</h3><div class="terms">' + c.terms.map(t => '<span class="term">' + esc(t) + '</span>').join('') + '</div></div>').join('') +
         (HW ? '<div class="card"><h3>华为数字能源 · 产品与专有术语</h3><div class="terms">' +
           HW.hierarchy.map(h => h.name).concat(['Monitoring Bus', 'STA / CCO', 'SSLD', 'SCLD', 'SSCF', 'SmartPID2000', 'VSG', 'POD', 'IRIG-B', 'GOOSE', 'SmartPVMS', 'FusionSolar Agent'])
             .map(t => '<span class="term">' + esc(t) + '</span>').join('') + '</div></div>' : '') +
@@ -322,6 +369,38 @@
       '</tbody></table></div>';
   }
 
+  /* ---------------- 整机环境搭建总览 ---------------- */
+  function viewEnv() {
+    const tabs = ENV.chapters;
+    const etile = c => {
+      const done = c.cards.filter((_, i) => S.marked[c.id + ':' + i]).length;
+      return '<div class="ch-tile" data-act="open" data-id="' + c.id + '">' +
+        '<div class="tno">' + c.no + ' · ' + esc(c.tag) + '</div><h4>' + esc(c.title) + '</h4>' +
+        '<p>' + esc(c.goal) + '</p>' +
+        '<div class="bar"><i style="width:' + (done / c.cards.length * 100) + '%"></i></div></div>';
+    };
+    return '<div class="env-banner"><span class="eyebrow">整机3仿真环境 · 原理 + 设计理论 + 工程落法</span>' +
+      '<h1>从看懂工况，到能把环境搭起来</h1><p>' + esc(ENV.meta.subtitle) + '。共 ' + tabs.length + ' 个专题：前 5 个讲原理与工况，后 4 个讲线怎么选、网怎么布、IP 怎么分、网怎么隔，最后给出完整搭建 SOP 与验收清单。</p></div>' +
+      '<div class="notice">' + esc(ENV.meta.disclaimer) + '</div>' +
+      '<div class="sec-title">原理与工况（T1~T5） <span class="tag blue">点击进专题</span></div>' +
+      '<div class="grid g3">' + tabs.slice(0, 5).map(etile).join('') + '</div>' +
+      '<div class="sec-title">工程落法（T6~T9） <span class="tag teal">线 / 网 / IP / 隔离</span></div>' +
+      '<div class="grid g3">' + tabs.slice(5).map(etile).join('') + '</div>' +
+      '<div class="sec-title">建议学习路线</div>' +
+      '<div class="grid g3">' +
+      quick('①', '先建体系', 'T1 分层架构 → T2 并网 → T3 切换 → T4 黑启动 → T5 接口', 'env') +
+      quick('②', '再落工程', 'T6 线径与机柜 → T7 网线 → T8 IP → T9 隔离与 SOP', 'env') +
+      quick('③', '边算边画', '打开搭建工具：拓扑图、线径速算、IP 规划、切换时序', 'envtools') +
+      '</div>' +
+      '<div class="sec-title">专题里的「精讲 / 工程表 / SOP」怎么用</div>' +
+      '<div class="card"><div class="small" style="line-height:1.9">每个专题除了知识卡片、公式、易错点与术语，还带三层加深内容：<b>精讲长文</b>（机理与台架推导，默认折叠，点标题展开）、<b>工程表</b>（U 位、线缆表、网线表、IP/VLAN 表、协议端口、验收清单，可直接抄成你现场的表）、<b>搭建 SOP / 步骤</b>（按顺序可执行的流程）。搜索框能直接搜到这些表里的条目。</div></div>' +
+      '<div class="sec-title">配套工具与自测</div><div class="grid g3">' +
+      quick('⊞', '搭建工具与图纸', '拓扑 / 线径 / IP / U 位 / 切换时序', 'envtools') +
+      quick('∿', '波形实验室', '整流、斩波、SPWM 参数化波形', 'lab') +
+      quick('✓', '闪卡自测', '筛选「整机环境专题」查漏', 'quiz') +
+      '</div>';
+  }
+
   /* ---------------- 搜索 ---------------- */
   function search(q) {
     const box = $('#searchResults');
@@ -334,7 +413,17 @@
       c.formulas.forEach(f => { if ((f.name + f.expr + f.note).toLowerCase().includes(q)) out.push({ t: f.name, s: f.expr, v: 'calc', tag: '公式' }); });
       c.pitfalls.forEach(p => { if (p.toLowerCase().includes(q)) out.push({ t: '易错点：' + p.slice(0, 28) + '…', s: p, v: 'ch:' + c.id, tag: 'CH ' + c.no }); });
       c.terms.forEach(t => { if (t.toLowerCase().includes(q)) out.push({ t: t, s: '术语 · CH ' + c.no + ' ' + c.title, v: 'glossary', tag: '术语' }); });
+      const d = DEEP[c.id] || c.deep;
+      if (d && ((d.title || '') + (d.intro || '') + (d.sections || []).map(s => s.h + s.p + (s.ul || []).join('')).join('')).toLowerCase().includes(q))
+        out.push({ t: '精讲：' + (d.title || ''), s: (d.intro || '').slice(0, 100), v: 'ch:' + c.id, tag: '精讲' });
+      (c.tables || []).forEach(t => {
+        if ((t.title + t.head.join('') + t.rows.map(r => r.join('')).join('')).toLowerCase().includes(q))
+          out.push({ t: t.title, s: '工程表 · ' + c.title + ' · ' + t.head.join(' / '), v: 'ch:' + c.id, tag: '工程表' });
+      });
+      (c.steps || []).forEach(s => { if ((s.t + s.d).toLowerCase().includes(q)) out.push({ t: 'SOP：' + s.t, s: s.d, v: 'ch:' + c.id, tag: '步骤' }); });
     });
+    if (ENV.meta && (ENV.meta.subtitle || '').toLowerCase().includes(q)) out.push({ t: '整机环境搭建 · 总览', s: ENV.meta.subtitle, v: 'env', tag: '专题' });
+    if ('拓扑 网线 ip vlan 线缆 机柜 时序 隔离 sops 搭建工具'.includes(q)) out.push({ t: '搭建工具与图纸', s: '整机拓扑 / 线径速算 / IP 规划 / U 位 / 切换时序', v: 'envtools', tag: '工具' });
     QUIZ.forEach(x => { if ((x.q + x.exp).toLowerCase().includes(q)) out.push({ t: x.q.slice(0, 46), s: '自测题 · ' + chTitle(x.ch), v: 'quiz', tag: '题目' }); });
     ROADMAP.stages.forEach(st => st.items.forEach(it => { if ((it.name + it.why + it.job).toLowerCase().includes(q)) out.push({ t: it.name.slice(0, 50), s: it.job.slice(0, 90), v: 'roadmap', tag: '书单' }); }));
     if (HW) {
@@ -360,13 +449,34 @@
     $('#searchInput').addEventListener('keydown', e => { if (e.key === 'Escape') { $('#searchInput').value = ''; $('#searchResults').classList.add('hidden'); } });
     document.addEventListener('click', e => { if (!e.target.closest('.search-wrap')) $('#searchResults').classList.add('hidden'); });
 
-    $('#sidebar').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) go(b.dataset.view); });
+    $('#sidebar').addEventListener('click', e => {
+      const g = e.target.closest('.nav-label');
+      if (g) { g.parentElement.classList.toggle('collapsed'); return; }
+      const b = e.target.closest('[data-view]');
+      if (b) { go(b.dataset.view); const act = b.closest('.nav-group'); if (act) act.classList.remove('collapsed'); }
+    });
+    $('#menuBtn').addEventListener('click', () => $('#sidebar').classList.contains('open') ? closeDrawer() : openDrawer());
+    $('#moreBtn').addEventListener('click', openDrawer);
+    $('#drawerMask').addEventListener('click', closeDrawer);
+    $('#bottomNav').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if (b) go(b.dataset.view); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { closeDrawer(); $('#searchResults').classList.add('hidden'); }
+      if (window.innerWidth > 820 && S.view.startsWith('ch:') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) {
+        const i = ALLCH.findIndex(c => c.id === S.view.slice(3));
+        if (e.key === 'ArrowLeft' && i > 0) go('ch:' + ALLCH[i - 1].id);
+        if (e.key === 'ArrowRight' && i < ALLCH.length - 1) go('ch:' + ALLCH[i + 1].id);
+      }
+    });
+    const topBtn = $('#toTop');
+    topBtn.addEventListener('click', scrollTop);
+    window.addEventListener('scroll', () => topBtn.classList.toggle('show', window.scrollY > 420), { passive: true });
 
     $('#view').addEventListener('click', e => {
       const t = e.target.closest('[data-act]'); if (!t) return;
       const a = t.dataset.act, id = t.dataset.id;
       if (a === 'go' || a === 'open') go(a === 'open' ? 'ch:' + id : id);
       else if (a === 'chapter') go('ch:' + id);
+      else if (a === 'deep') { S.deepOpen[id] = !S.deepOpen[id]; save(); render(true); return; }
       else if (a === 'openlab') { S.lab = id; go('lab'); }
       else if (a === 'labtab') { S.lab = id; labParams = {}; const l = lab(); l.params.forEach(x => labParams[x.key] = x.def); save(); render(); }
       else if (a === 'labreset') { labParams = {}; const l = lab(); l.params.forEach(x => labParams[x.key] = x.def); render(); toast('参数已复位'); }
@@ -395,7 +505,7 @@
         labParams[e.target.dataset.p] = Number(e.target.value); drawLab();
       }
     });
-    window.addEventListener('resize', () => { if (S.view === 'lab') drawLab(); });
+    window.addEventListener('resize', () => { if (window.innerWidth > 820) closeDrawer(); if (S.view === 'lab') drawLab(); });
     // 支持 ?v=视图&lab=波形 直达（纯前端，不影响离线使用）
     const qs = new URLSearchParams(location.search);
     if (qs.get('v')) S.view = qs.get('v');
