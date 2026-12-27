@@ -9,6 +9,7 @@
   const COURSES = window.COURSES || { chapters: [] };
   const HW = window.HUAWEI;
   const DEEP = window.DEEP || {};
+  const TUTORIAL = window.TUTORIAL || {};
   const ENV = window.ENV || { meta: {}, chapters: [] };
   const QUIZ = (window.QUIZ || []).concat(window.QUIZ_EXTRA || [], window.QUIZ_ENV || []);
   const ALLCH = BOOK.chapters.concat(COURSES.chapters, ENV.chapters);
@@ -18,6 +19,7 @@
 
   const def = {
     marked: {}, answered: {}, wrong: [], theme: 'light', fs: 16, deepOpen: {},
+    tutOpen: {}, exOpen: {}, exAns: {},
     view: 'home', lab: 'rectifier', quizFilter: 'all', quizOrder: [], quizIdx: 0, quizDone: false
   };
   let S = load();
@@ -86,10 +88,11 @@
     const acc = answeredCount() ? Math.round(correctCount() / answeredCount() * 100) : 0;
     return '<div class="hero"><span class="eyebrow">离线 · 参数化 · 岗位导向</span>' +
       '<h1>把《电力电子技术》读成「可调的波形」</h1>' +
-      '<p>教材十章 + 其它七门扩展课程 + 华为数字能源岗位模块 + 整机环境搭建九大专题：知识卡片、精讲长文、工程表、参数化波形、公式速算与自测题。每一章都标了它在数采 / SPPC2000 / 整机3仿真 / PCS / 可编程源台架上对应什么。' +
-      '建议路线：<b>先玩波形实验室建立直觉 → 按章读卡片与精讲 → 用工程表搭环境 → 速算器核对公式 → 闪卡自测查漏</b>。</p>' +
+      '<p>教材十章 + 其它七门扩展课程（每门含从零讲起的系统讲义、完整例题与课后练习）+ 华为数字能源岗位模块 + 整机环境搭建十大专题（含 DTS 变压器柜）：知识卡片、系统讲义、精讲长文、工程表、参数化波形、公式速算与自测题。每一章都标了它在数采 / SPPC2000 / 整机3仿真 / PCS / 可编程源台架上对应什么。' +
+      '建议路线：<b>先读系统讲义建立完整框架 → 玩波形实验室看参数怎么变 → 用知识卡片速查与精讲深挖 → 用工程表和速算器搭环境 → 闪卡自测查漏</b>。</p>' +
       '<div class="stat-row">' +
       '<div class="stat"><b>' + ALLCH.length + '</b><span>知识模块</span></div>' +
+      '<div class="stat"><b>' + Object.values(TUTORIAL).reduce((a, t) => a + (t.sections || []).length, 0) + '</b><span>讲义小节</span></div>' +
       '<div class="stat"><b>' + totalCards() + '</b><span>知识卡片</span></div>' +
       '<div class="stat"><b>' + WF.labs.length + '</b><span>参数化波形</span></div>' +
       '<div class="stat"><b>' + CALCS.length + '</b><span>公式速算</span></div>' +
@@ -98,9 +101,9 @@
       '</div></div>' +
       '<div class="sec-title">教材十章速览 <span class="tag blue">点击进章</span></div>' +
       '<div class="grid g4">' + BOOK.chapters.map(tile).join('') + '</div>' +
-      '<div class="sec-title">扩展课程 · 其它书的核心内容 <span class="tag teal">对应书单第 1~4 层</span></div>' +
+      '<div class="sec-title">扩展课程 · 其它书的系统讲义 <span class="tag teal">每门 6 节讲义 + 完整例题 + 练习</span></div>' +
       '<div class="grid g4">' + COURSES.chapters.map(tile).join('') + '</div>' +
-      '<div class="sec-title">整机环境搭建 · 原理与设计理论 <span class="tag teal">并网 / 切换 / 黑启动 / 线 / 网 / IP / 隔离</span></div>' +
+      '<div class="sec-title">整机环境搭建 · 原理与设计理论 <span class="tag teal">并网 / 切换 / 黑启动 / DTS 变压器柜 / 线 / 网 / IP / 隔离</span></div>' +
       '<div class="grid g4">' + ENV.chapters.map(c => {
         const done = c.cards.filter((_, i) => S.marked[c.id + ':' + i]).length;
         return '<div class="ch-tile" data-act="open" data-id="' + c.id + '">' +
@@ -109,8 +112,8 @@
       }).join('') + '</div>' +
       '<div class="sec-title">快捷入口</div>' +
       '<div class="grid g4">' +
-      quick('▣', '整机环境搭建', '九大专题：原理 + 工程落法 + SOP', 'env') +
-      quick('⊞', '搭建工具与图纸', '拓扑 / 线径 / IP / U 位 / 切换时序', 'envtools') +
+      quick('▣', '整机环境搭建', '十大专题：原理 + DTS 变压器柜 + 工程落法 + SOP', 'env') +
+      quick('⊞', '搭建工具与图纸', '拓扑 / 线径 / DTS 变压器柜 / IP / 切换时序', 'envtools') +
       quick('∿', '波形实验室', '拖 α / D / m 看波形怎么变', 'lab') +
       quick('∑', '公式速算器', '填参数直接出结果与判据', 'calc') +
       quick('◈', '书单与岗位路线', '除王兆安外还要补什么', 'roadmap') +
@@ -120,13 +123,53 @@
   }
   function tile(c) {
     const done = c.cards.filter((_, i) => S.marked[c.id + ':' + i]).length;
+    const pre = c.no.startsWith('E') ? '' : 'CH ';
+    const tut = TUTORIAL[c.id];
     return '<div class="ch-tile" data-act="open" data-id="' + c.id + '">' +
-      '<div class="tno">CH ' + c.no + ' · ' + esc(c.tag) + '</div><h4>' + esc(c.title) + '</h4>' +
+      '<div class="tno">' + pre + c.no + ' · ' + esc(c.tag) + (tut ? ' · 含系统讲义' : '') + '</div><h4>' + esc(c.title) + '</h4>' +
       '<p>' + esc(c.goal) + '</p>' +
       '<div class="bar"><i style="width:' + (done / c.cards.length * 100) + '%"></i></div></div>';
   }
   function quick(ico, t, d, v) {
     return '<div class="ch-tile" data-act="go" data-id="' + v + '"><div class="tno">' + ico + '</div><h4>' + t + '</h4><p>' + d + '</p></div>';
+  }
+
+  /* ---------------- 系统讲义层：分节教程 / 分步例题 / 课后练习 ---------------- */
+  function tutorialHtml(c) {
+    const t = TUTORIAL[c.id]; if (!t) return '';
+    const on = !!S.tutOpen[c.id];
+    const secId = s => 'tsec-' + c.id + '-' + s.no.replace(/[^a-zA-Z0-9]/g, '_');
+    const toc = (t.sections || []).map(s =>
+      '<button class="toc-item" data-act="tjump" data-id="' + secId(s) + '"><b>' + esc(s.no) + '</b>' + esc(s.h) + '</button>').join('');
+    const secs = (t.sections || []).map(s =>
+      '<div class="tsec" id="' + secId(s) + '"><h4><span class="tno">' + esc(s.no) + '</span>' + esc(s.h) + '</h4>' +
+      '<p>' + s.p + '</p>' +
+      (s.ul && s.ul.length ? '<ul>' + s.ul.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '') + '</div>').join('');
+    const exs = (t.examples || []).map((e, i) => {
+      const key = c.id + ':' + i, open = !!S.exOpen[key];
+      return '<div class="tex"><button class="tex-toggle" data-act="tex" data-id="' + key + '">' +
+        '<span>▸ ' + esc(e.t) + '</span><span class="ar">' + (open ? '▲ 收起解答' : '▼ 展开分步解答') + '</span></button>' +
+        (open ? '<div class="tex-body"><div class="tq"><b>题目</b>' + esc(e.q) + '</div>' +
+          '<ol class="tsteps">' + (e.steps || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>' +
+          '<div class="tans"><b>答案：</b>' + esc(e.ans) + '</div>' +
+          '<div class="tlink">' + esc(e.link || '') + '</div></div>' : '') + '</div>';
+    }).join('');
+    const eqs = (t.exercises || []).map((e, i) => {
+      const key = c.id + ':' + i, open = !!S.exAns[key];
+      return '<div class="teq"><div class="teq-q"><b>练 ' + (i + 1) + '</b>' + esc(e.q) + '</div>' +
+        '<button class="btn sm ghost" data-act="exans" data-id="' + key + '">' + (open ? '收起答案' : '查看答案') + '</button>' +
+        (open ? '<div class="teq-a"><b>参考答案：</b>' + esc(e.a) + '<br><span class="muted">' + esc(e.exp || '') + '</span></div>' : '') + '</div>';
+    }).join('');
+    return '<div class="sec-title">系统讲义 · 从零学透这一门 <span class="tag blue">' +
+      (t.sections || []).length + ' 节 · ' + (t.examples || []).length + ' 道例题 · ' + (t.exercises || []).length + ' 道练习</span></div>' +
+      '<button class="tut-toggle" data-act="tut" data-id="' + c.id + '"><span>▤ ' + esc(t.title) + '</span><span class="ar">' +
+      (on ? '▲ 收起讲义' : '▼ 打开系统讲义') + '</span></button>' +
+      (on ? '<div class="tut-body"><p class="small muted" style="margin:0 0 14px">' + esc(t.how || '') + '</p>' +
+        '<div class="toc"><div class="toc-h">本节目录 · 点击跳转</div>' + toc + '</div>' +
+        '<div class="tut-secwrap">' + secs + '</div>' +
+        ((t.examples || []).length ? '<div class="sub-title">完整例题 · 跟着算一遍</div>' + exs : '') +
+        ((t.exercises || []).length ? '<div class="sub-title">课后练习 · 先自己做再看答案</div><div class="card">' + eqs + '</div>' : '') +
+        '</div>' : '');
   }
 
   /* ---------------- 章节加深层：精讲 / 工程表 / SOP ---------------- */
@@ -164,11 +207,12 @@
       '<div><span class="tag blue">' + esc(c.tag) + '</span> <span class="tag teal">' + done + ' / ' + c.cards.length + ' 已掌握</span>' +
       (lab ? ' <span class="tag warn">含可调波形</span>' : '') + '</div>' +
       '<div class="ch-meta"><div><b>学完要能</b>' + esc(c.goal) + '</div><div class="job"><b>在你的岗位上</b>' + esc(c.job) + '</div></div></div>' +
+      tutorialHtml(c) +
       (lab ? '<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' +
         '<div><h3 style="margin:0 0 4px">∿ ' + esc(lab.name) + '</h3><div class="small muted">' + esc(lab.intro) + '</div></div>' +
         '<button class="btn primary" data-act="openlab" data-id="' + lab.id + '">打开波形实验室 →</button></div>' : '') +
       deepHtml(c) +
-      '<div class="sec-title">知识卡片 <span class="tag">标「已掌握」计入进度</span></div>' +
+      '<div class="sec-title">知识卡片 · 速查 <span class="tag">标「已掌握」计入进度</span></div>' +
       '<div class="grid g2">' + c.cards.map((k, i) => {
         const key = c.id + ':' + i, on = !!S.marked[key];
         return '<div class="kcard"><div class="kt"><span class="ctype">' + (typeName[k.type] || '要点') + '</span>' + esc(k.title) + '</div>' +
@@ -380,22 +424,24 @@
         '<div class="bar"><i style="width:' + (done / c.cards.length * 100) + '%"></i></div></div>';
     };
     return '<div class="env-banner"><span class="eyebrow">整机3仿真环境 · 原理 + 设计理论 + 工程落法</span>' +
-      '<h1>从看懂工况，到能把环境搭起来</h1><p>' + esc(ENV.meta.subtitle) + '。共 ' + tabs.length + ' 个专题：前 5 个讲原理与工况，后 4 个讲线怎么选、网怎么布、IP 怎么分、网怎么隔，最后给出完整搭建 SOP 与验收清单。</p></div>' +
+      '<h1>从看懂工况，到能把环境搭起来</h1><p>' + esc(ENV.meta.subtitle) + '。共 ' + tabs.length + ' 个专题：T1~T5 讲原理与工况，T6~T9 讲线怎么选、网怎么布、IP 怎么分、网怎么隔，<b>T10 专门讲你现场的 DTS 变压器柜</b>并附完整搭建 SOP 与验收清单。</p></div>' +
       '<div class="notice">' + esc(ENV.meta.disclaimer) + '</div>' +
       '<div class="sec-title">原理与工况（T1~T5） <span class="tag blue">点击进专题</span></div>' +
-      '<div class="grid g3">' + tabs.slice(0, 5).map(etile).join('') + '</div>' +
+      '<div class="grid g3">' + tabs.filter(c => ['t1', 't2', 't3', 't4', 't5'].includes(c.id)).map(etile).join('') + '</div>' +
       '<div class="sec-title">工程落法（T6~T9） <span class="tag teal">线 / 网 / IP / 隔离</span></div>' +
-      '<div class="grid g3">' + tabs.slice(5).map(etile).join('') + '</div>' +
+      '<div class="grid g3">' + tabs.filter(c => ['t6', 't7', 't8', 't9'].includes(c.id)).map(etile).join('') + '</div>' +
+      '<div class="sec-title">一次核心 · 你现场的 DTS 柜（T10） <span class="tag blue">变压器柜</span></div>' +
+      '<div class="grid g3">' + tabs.filter(c => c.id === 't10').map(etile).join('') + '</div>' +
       '<div class="sec-title">建议学习路线</div>' +
       '<div class="grid g3">' +
       quick('①', '先建体系', 'T1 分层架构 → T2 并网 → T3 切换 → T4 黑启动 → T5 接口', 'env') +
       quick('②', '再落工程', 'T6 线径与机柜 → T7 网线 → T8 IP → T9 隔离与 SOP', 'env') +
-      quick('③', '边算边画', '打开搭建工具：拓扑图、线径速算、IP 规划、切换时序', 'envtools') +
+      quick('③', '吃透 DTS 变压器柜', 'T10 选型、组别、Uk%、涌流、保护、布局与验收', 'ch:t10') +
       '</div>' +
       '<div class="sec-title">专题里的「精讲 / 工程表 / SOP」怎么用</div>' +
       '<div class="card"><div class="small" style="line-height:1.9">每个专题除了知识卡片、公式、易错点与术语，还带三层加深内容：<b>精讲长文</b>（机理与台架推导，默认折叠，点标题展开）、<b>工程表</b>（U 位、线缆表、网线表、IP/VLAN 表、协议端口、验收清单，可直接抄成你现场的表）、<b>搭建 SOP / 步骤</b>（按顺序可执行的流程）。搜索框能直接搜到这些表里的条目。</div></div>' +
       '<div class="sec-title">配套工具与自测</div><div class="grid g3">' +
-      quick('⊞', '搭建工具与图纸', '拓扑 / 线径 / IP / U 位 / 切换时序', 'envtools') +
+      quick('⊞', '搭建工具与图纸', '拓扑 / 线径 / DTS 变压器柜 / IP / 切换时序', 'envtools') +
       quick('∿', '波形实验室', '整流、斩波、SPWM 参数化波形', 'lab') +
       quick('✓', '闪卡自测', '筛选「整机环境专题」查漏', 'quiz') +
       '</div>';
@@ -413,6 +459,21 @@
       c.formulas.forEach(f => { if ((f.name + f.expr + f.note).toLowerCase().includes(q)) out.push({ t: f.name, s: f.expr, v: 'calc', tag: '公式' }); });
       c.pitfalls.forEach(p => { if (p.toLowerCase().includes(q)) out.push({ t: '易错点：' + p.slice(0, 28) + '…', s: p, v: 'ch:' + c.id, tag: 'CH ' + c.no }); });
       c.terms.forEach(t => { if (t.toLowerCase().includes(q)) out.push({ t: t, s: '术语 · CH ' + c.no + ' ' + c.title, v: 'glossary', tag: '术语' }); });
+      const tut = TUTORIAL[c.id];
+      if (tut) {
+        (tut.sections || []).forEach(s => {
+          if ((s.no + ' ' + s.h + ' ' + strip(s.p) + ' ' + (s.ul || []).join('')).toLowerCase().includes(q))
+            out.push({ t: '讲义 ' + s.no + ' ' + s.h, s: strip(s.p).slice(0, 100), v: 'ch:' + c.id, tag: '系统讲义' });
+        });
+        (tut.examples || []).forEach(e => {
+          if ((e.t + e.q + e.ans).toLowerCase().includes(q))
+            out.push({ t: e.t, s: e.q.slice(0, 100), v: 'ch:' + c.id, tag: '例题' });
+        });
+        (tut.exercises || []).forEach(e => {
+          if ((e.q + e.a).toLowerCase().includes(q))
+            out.push({ t: '练习：' + e.q.slice(0, 42), s: e.a, v: 'ch:' + c.id, tag: '练习' });
+        });
+      }
       const d = DEEP[c.id] || c.deep;
       if (d && ((d.title || '') + (d.intro || '') + (d.sections || []).map(s => s.h + s.p + (s.ul || []).join('')).join('')).toLowerCase().includes(q))
         out.push({ t: '精讲：' + (d.title || ''), s: (d.intro || '').slice(0, 100), v: 'ch:' + c.id, tag: '精讲' });
@@ -477,6 +538,14 @@
       if (a === 'go' || a === 'open') go(a === 'open' ? 'ch:' + id : id);
       else if (a === 'chapter') go('ch:' + id);
       else if (a === 'deep') { S.deepOpen[id] = !S.deepOpen[id]; save(); render(true); return; }
+      else if (a === 'tut') { S.tutOpen[id] = !S.tutOpen[id]; save(); render(true); return; }
+      else if (a === 'tex') { S.exOpen[id] = !S.exOpen[id]; save(); render(true); return; }
+      else if (a === 'exans') { S.exAns[id] = !S.exAns[id]; save(); render(true); return; }
+      else if (a === 'tjump') {
+        const el = document.getElementById(id);
+        if (el) { const y = el.getBoundingClientRect().top + window.scrollY - 76; window.scrollTo({ top: y, behavior: 'smooth' }); }
+        return;
+      }
       else if (a === 'openlab') { S.lab = id; go('lab'); }
       else if (a === 'labtab') { S.lab = id; labParams = {}; const l = lab(); l.params.forEach(x => labParams[x.key] = x.def); save(); render(); }
       else if (a === 'labreset') { labParams = {}; const l = lab(); l.params.forEach(x => labParams[x.key] = x.def); render(); toast('参数已复位'); }

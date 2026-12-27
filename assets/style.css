@@ -236,6 +236,46 @@ body.drawer-open{overflow:hidden}
 .deep-body ul{margin:6px 0 0;padding-left:20px;font-size:.825rem;line-height:1.9}
 .deep-body li{margin:3px 0}
 .deep-body .bench{background:var(--teal-soft);color:var(--teal);border-radius:9px;padding:10px 13px;font-size:.81rem;line-height:1.8;margin-top:10px}
+
+/* 系统讲义阅读器：分节长文 + 分步例题 + 练习 */
+.tut-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid transparent;background:var(--accent-soft);color:var(--accent);border-radius:11px;padding:13px 16px;cursor:pointer;font-size:.92rem;font-weight:800;text-align:left;margin-bottom:10px}
+.tut-toggle:hover{border-color:var(--accent)}
+.tut-toggle .ar{font-family:var(--mono);font-size:.76rem;white-space:nowrap}
+.tut-body{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:11px;padding:20px 24px;margin-bottom:16px;box-shadow:var(--shadow);overflow-wrap:anywhere}
+.toc{background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:12px 14px;margin-bottom:18px}
+.toc-h{font-size:.72rem;font-weight:800;color:var(--muted);letter-spacing:.05em;margin-bottom:8px}
+.toc-item{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:20px;padding:5px 11px;font-size:.75rem;margin:0 6px 6px 0;cursor:pointer;text-align:left;max-width:100%}
+.toc-item b{font-family:var(--mono);color:var(--accent);flex:none}
+.toc-item:hover{border-color:var(--accent);color:var(--accent)}
+.tut-secwrap{max-width:84ch}
+.tsec{padding:14px 0 16px;border-bottom:1px dashed var(--border);scroll-margin-top:80px}
+.tsec:first-child{padding-top:0}
+.tsec:last-child{border-bottom:0}
+.tsec h4{font-size:1rem;margin:0 0 10px;color:var(--text);line-height:1.55}
+.tsec .tno{font-family:var(--mono);color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 8px;margin-right:9px;font-size:.78rem}
+.tsec p{font-size:.88rem;line-height:2;margin:0 0 10px;color:var(--text)}
+.tsec b{color:var(--accent)}
+.tsec ul{margin:0;padding-left:22px;font-size:.84rem;line-height:1.95;color:var(--text)}
+.tsec li{margin:4px 0}
+.tsec li b{color:var(--teal)}
+.sub-title{font-size:.87rem;font-weight:800;color:var(--text);margin:20px 0 10px;padding-left:10px;border-left:3px solid var(--accent)}
+.tex{border:1px solid var(--border);border-radius:10px;margin-bottom:9px;overflow:hidden;background:var(--surface2)}
+.tex-toggle{width:100%;display:flex;justify-content:space-between;gap:10px;align-items:center;border:0;background:transparent;color:var(--text);padding:11px 14px;font-size:.85rem;font-weight:700;cursor:pointer;text-align:left}
+.tex-toggle:hover{color:var(--accent)}
+.tex-toggle .ar{font-family:var(--mono);font-size:.74rem;color:var(--accent);white-space:nowrap}
+.tex-body{background:var(--surface);border-top:1px solid var(--border);padding:14px 18px;font-size:.84rem;line-height:1.9}
+.tq{background:var(--surface2);border-radius:8px;padding:10px 13px;margin-bottom:10px}
+.tq b,.tans b{color:var(--accent);margin-right:8px}
+.tsteps{margin:0 0 10px;padding-left:22px}
+.tsteps li{margin:5px 0}
+.tans{background:var(--teal-soft);color:var(--teal);border-radius:8px;padding:9px 13px;font-weight:700}
+.tlink{color:var(--muted);font-size:.78rem;margin-top:8px}
+.teq{padding:10px 0;border-bottom:1px dashed var(--border)}
+.teq:last-child{border-bottom:0}
+.teq-q{font-size:.84rem;line-height:1.8;margin-bottom:6px}
+.teq-q b{font-family:var(--mono);color:var(--accent);background:var(--accent-soft);border-radius:5px;padding:1px 7px;margin-right:8px;font-size:.74rem}
+.teq-a{background:var(--surface2);border-radius:8px;padding:9px 12px;margin-top:8px;font-size:.82rem;line-height:1.8}
+.teq-a b{color:var(--teal)}
 .env-banner{background:linear-gradient(120deg,var(--accent-soft),var(--teal-soft));border:1px solid var(--border);border-radius:14px;padding:20px 22px;margin-bottom:16px}
 .env-banner h1{font-size:1.4rem;margin:0 0 8px}
 .env-banner p{font-size:.86rem;color:var(--muted);margin:0;line-height:1.85;max-width:860px}
@@ -304,6 +344,10 @@ body.drawer-open{overflow:hidden}
   .g2,.g3,.g4,.calc-grid,.ch-meta,.tool-grid{grid-template-columns:1fr}
   .page-head h1,.hero h1,.env-banner h1{font-size:1.28rem}
   .card,.kcard,.ch-header,.deep-body,.env-banner{padding:15px 14px}
+  .tut-body{padding:15px 13px}
+  .tsec p{font-size:.86rem;line-height:1.9}
+  .tut-toggle{font-size:.84rem;padding:11px 12px}
+  .toc-item{font-size:.72rem;padding:4px 9px}
   .stat-row{gap:16px}
   .stat b{font-size:1.2rem}
   .qhead{gap:8px}
