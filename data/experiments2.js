@@ -20,17 +20,21 @@
     readout(p) {
       const th = ((p.theta % 360) + 360) % 360, sec = Math.floor(th / 60) + 1;
       const alpha = th - (sec - 1) * 60, a = rad(alpha);
-      const t1 = p.m * Math.sin(rad(60) - a) / Math.sin(rad(60));
-      const t2 = p.m * Math.sin(a) / Math.sin(rad(60));
-      const t0 = Math.max(0, 1 - t1 - t2);
-      const ulm = p.m * Math.sqrt(3) / 2 * 1.0; // 归一化相对于 U_dc 的线电压基波峰值系数
+      // m 采用与 SPWM 相同的相电压调制比 m = 2|U_ref|/U_dc，线性上限 m = 2/√3 ≈ 1.1547
+      // T₁/T_s = (√3/2)·m·sin(60°-α)，T₂/T_s = (√3/2)·m·sin(α)，上限处 T₁+T₂ = 1
+      const k = Math.sqrt(3) / 2 * p.m;
+      const t1 = k * Math.sin(rad(60) - a), t2 = k * Math.sin(a);
+      const over = t1 + t2 > 1 + 1e-6;
+      const sc = over ? 1 / (t1 + t2) : 1; // 过调制时按比例缩放以保持 T₁+T₂ ≤ 1
+      const t0 = Math.max(0, 1 - (t1 + t2) * sc);
+      const ulm = Math.sqrt(3) / 2 * p.m;
       return [
         { k: '当前扇区', v: '第 ' + sec + ' 扇区（α=' + num(alpha, 0) + '°）' },
-        { k: 'T₁ / T_s', v: num(Math.min(1, t1) * 100, 1) + ' %' },
-        { k: 'T₂ / T_s', v: num(Math.min(1, t2) * 100, 1) + ' %' },
+        { k: 'T₁ / T_s', v: num(t1 * sc * 100, 1) + ' %' },
+        { k: 'T₂ / T_s', v: num(t2 * sc * 100, 1) + ' %' },
         { k: 'T₀ / T_s（零矢量）', v: num(t0 * 100, 1) + ' %' },
-        { k: '线性调制判定', v: t0 >= -1e-6 ? '✓ 未过调制' : '⚠ 过调制：波形削顶、低次谐波激增' },
-        { k: '线电压基波/U_dc', v: num(ulm, 3) + '（SPWM 上限 0.866）' },
+        { k: '线性调制判定', v: over ? '⚠ 过调制：波形削顶、低次谐波激增' : '✓ 未过调制' },
+        { k: '线电压基波/U_dc（线性区）', v: num(Math.min(1, ulm), 3) + '（SPWM 上限 0.866）' },
         { k: '开关周期 T_s', v: num(1000 / p.fsw, 2) + ' µs' }
       ];
     },
@@ -43,14 +47,21 @@
         U.arrow(c, cx, cy, x, y, k === sec - 1 ? U.C.accent : U.C.muted);
         U.txt(c, cx + (R + 14) * Math.cos(ang), cy - (R + 14) * Math.sin(ang) + 3, 'V' + (k + 1), k === sec - 1 ? U.C.accent : U.C.muted, 'center');
       }
-      const r = R * Math.min(1, p.m) * 1.0;
+      const r = R * 0.75 * p.m;
       U.arrow(c, cx, cy, cx + r * Math.cos(a), cy - r * Math.sin(a), U.C.red);
       U.txt(c, cx + (r + 12) * Math.cos(a), cy - (r + 12) * Math.sin(a), 'U_ref', U.C.red, 'center');
-      U.txt(c, cx, cy + R + 28, '六边形线性区：m ≤ 1.1547', U.C.muted, 'center');
+      U.txt(c, cx, cy + R + 28, '六边形内切圆 = 线性极限 m ≤ 1.1547', U.C.muted, 'center');
       const A = U.axes(275, 26, W - 310, H - 72, 'θ (°)', '占空比', 0, 360, 0, 1.05, '扇区内 T₁/T₂/T₀');
-      U.plot(c, x => { const s = Math.floor(x / 60) + 1, al = rad(x - (s - 1) * 60); return Math.min(1, p.m * Math.sin(rad(60) - al) / Math.sin(rad(60))); }, 0, 360, A.X, A.Y, U.C.accent, 2.2);
-      U.plot(c, x => { const s = Math.floor(x / 60) + 1, al = rad(x - (s - 1) * 60); return Math.min(1, p.m * Math.sin(al) / Math.sin(rad(60))); }, 0, 360, A.X, A.Y, U.C.teal, 2.2);
-      U.plot(c, x => { const s = Math.floor(x / 60) + 1, al = rad(x - (s - 1) * 60); return Math.max(0, 1 - Math.min(1, p.m * Math.sin(rad(60) - al) / Math.sin(rad(60))) - Math.min(1, p.m * Math.sin(al) / Math.sin(rad(60)))); }, 0, 360, A.X, A.Y, U.C.muted, 1.6, [4, 3]);
+      const kk = Math.sqrt(3) / 2 * p.m;
+      const duty = x => {
+        const s = Math.floor(x / 60) + 1, al = rad(x - (s - 1) * 60);
+        const t1 = kk * Math.sin(rad(60) - al), t2 = kk * Math.sin(al), sum = t1 + t2;
+        const sc = sum > 1 ? 1 / sum : 1;
+        return [t1 * sc, t2 * sc, Math.max(0, 1 - sum * sc)];
+      };
+      U.plot(c, x => duty(x)[0], 0, 360, A.X, A.Y, U.C.accent, 2.2);
+      U.plot(c, x => duty(x)[1], 0, 360, A.X, A.Y, U.C.teal, 2.2);
+      U.plot(c, x => duty(x)[2], 0, 360, A.X, A.Y, U.C.muted, 1.6, [4, 3]);
       U.vline(c, A.X(th), A, U.C.red, [3, 3]);
       U.txt(c, 275, H - 20, '蓝=T₁，绿=T₂，灰虚线=T₀；电压利用率比 SPWM 提高 2/√3 ≈ 15.5%', U.C.muted);
     },
@@ -80,15 +91,15 @@
       const am = Math.max(1, Math.hypot(p.id, p.iq)), phi = Math.atan2(p.iq, p.id);
       const A = U.axes(36, 26, W - 70, H - 72, 'ωt (°)', 'i (A)', 0, 720, -Math.max(180, am * 1.2), Math.max(180, am * 1.2), '三相静止电流与 dq 直流分量');
       const th = x => rad(x - p.err);
-      const k = 2 / 3;
-      U.plot(c, x => k * am * Math.cos(th(x) + phi), 0, 720, A.X, A.Y, U.C.accent, 2.2);
-      U.plot(c, x => k * am * Math.cos(th(x) + phi - 2 * Math.PI / 3), 0, 720, A.X, A.Y, U.C.teal, 1.8);
-      U.plot(c, x => k * am * Math.cos(th(x) + phi + 2 * Math.PI / 3), 0, 720, A.X, A.Y, U.C.muted, 1.8);
+      // 等幅值 Clarke 变换：ia = I_m·cos(ωt+φ)，则 dq 直流分量与读数同量纲
+      U.plot(c, x => am * Math.cos(th(x) + phi), 0, 720, A.X, A.Y, U.C.accent, 2.2);
+      U.plot(c, x => am * Math.cos(th(x) + phi - 2 * Math.PI / 3), 0, 720, A.X, A.Y, U.C.teal, 1.8);
+      U.plot(c, x => am * Math.cos(th(x) + phi + 2 * Math.PI / 3), 0, 720, A.X, A.Y, U.C.muted, 1.8);
       const e = rad(p.err), idr = p.id * Math.cos(e) + p.iq * Math.sin(e), iqr = -p.id * Math.sin(e) + p.iq * Math.cos(e);
-      U.hline(c, A, k * idr, U.C.red, [4, 3]);
-      U.hline(c, A, k * iqr, U.C.red, [2, 3]);
+      U.hline(c, A, idr, U.C.red, [4, 3]);
+      U.hline(c, A, iqr, U.C.red, [2, 3]);
       U.vline(c, A.X(p.tg), A, U.C.grid, [3, 3]);
-      U.txt(c, 36, H - 20, '蓝/绿/灰=三相电流；红虚线=dq 直流值（比例 2/3）；Δθ≠0 时 dq 出现周期性纹波', U.C.muted);
+      U.txt(c, 36, H - 20, '蓝/绿/灰=三相电流（等幅值变换）；红虚线=定向后 d/q 直流分量；Δθ≠0 时 dq 耦合', U.C.muted);
     },
     note: () => '等幅值变换下 i_d/i_q 是三相电流基波矢量的旋转坐标分量；前馈解耦与 SRF-PLL 都依赖定向准确，Δθ 会直接造成无功与有功耦合误差。'
   });
@@ -102,13 +113,17 @@
     params: [P('dp', '有功下垂 D_p', 0.5, 8, 0.5, 2, '%/MW'), P('dq', '无功下垂 D_q', 1, 10, 0.5, 3, '%/Mvar'),
       P('load', '负载有功 P_load', 0.1, 1.5, 0.05, 0.6, 'pu'), P('j', '虚拟惯量 J', 0.2, 6, 0.2, 2, 's'), P('scr', '电网短路比 SCR', 1.5, 20, 0.5, 5, '')],
     readout(p) {
-      const df = (p.load - 0.5) * (p.dp / 100) * 50, f = 50 + df;
-      const dv = -p.dq / 100 * p.load * 1.0, rocof = Math.abs(df) / p.j;
+      // P-f 下垂：负荷增加 → 频率下降；稳态 Δf = -(ΔP_pu)·D_p(%)·f_N / 100
+      const dP = p.load - 0.5, df = -dP * (p.dp / 100) * 50, f = 50 + df;
+      // Q-U 下垂：ΔU_pu = -D_q(%)·ΔQ_pu / 100，此处以 load 近似所需无功出力标幺值
+      const dv = -p.dq / 100 * p.load;
+      // VSG 惯量 H=J(s) 下，功率阶跃初始 RoCoF ≈ ΔP_pu·f_N/(2H)
+      const rocof = Math.abs(dP) * 50 / (2 * p.j);
       return [
         { k: '稳态频率 f', v: num(f, 3) + ' Hz（Δf=' + num(df, 3) + '）' },
-        { k: '频率变化率 RoCoF', v: num(rocof, 3) + ' Hz/s' },
+        { k: '初始 RoCoF（H=J）', v: num(rocof, 3) + ' Hz/s' },
         { k: '并网点电压（标幺）', v: num(1 + dv, 3) + ' pu' },
-        { k: '所需无功支撑', v: num(p.dq * p.load / 3, 2) + ' %' },
+        { k: '无功出力需求 Q', v: num(p.load * 100, 0) + ' %Q_N（按 Q-U 下垂）' },
         { k: '电网强度', v: p.scr < 3 ? '弱电网：需构网/虚拟惯量支撑' : '常规电网：跟网与构网均可' },
         { k: '一次调频响应', v: '下垂系数越小，稳态频偏越小但功率分配越敏感' }
       ];
@@ -131,20 +146,21 @@
     id: 'exp-transformer', title: '变压器短路电流、Uk% 与励磁涌流', book: 'E4 第 2 章 · E1 第 10 章', tag: '整机 · 变压器',
     desc: '按额定容量、电压与短路阻抗计算二次侧短路电流、稳态倍数与最大励磁涌流，校核断路器分断能力与 CT 动稳定。',
     figs: ['f-transformer-t', 'f-dts-transformer'],
-    steps: ['填变压器容量 S_N、高低压额定电压与 Uk%', '读二次额定电流与三相短路电流 I_k', '核对断路器分断能力是否大于 I_k 峰值', '调合闸初相角，观察励磁涌流（可达额定 6~10 倍）'],
+    steps: ['填变压器容量 S_N、高低压额定电压与 Uk%', '读二次额定电流与三相短路电流 I_k（有效值）', '核对断路器 Icu > 1.1×I_k，并用冲击峰值校核动稳定', '调合闸初相角，观察励磁涌流（可达额定 6~10 倍）'],
     params: [P('sn', '额定容量 S_N', 100, 2500, 50, 630, 'kVA'), P('u2', '低压线电压 U₂', 315, 690, 15, 400, 'V'),
       P('uk', '短路阻抗 U_k', 4, 12, 0.5, 6, '%'), P('angle', '合闸相角', 0, 180, 5, 90, '°'), P('k', '断路器分断能力', 10, 80, 2.5, 35, 'kA')],
     readout(p) {
       const i2 = p.sn * 1000 / (Math.sqrt(3) * p.u2), ik = i2 / (p.uk / 100);
-      const ipk = ik * Math.SQRT2, inrush = i2 * (6 + 4 * Math.sin(rad(p.angle)));
-      const ok = p.k * 1000 > ipk * 1.1;
+      // 断路器分断能力 Icu 按短路电流有效值校核；动稳定/电动力按冲击峰值 κ·√2·I_k（κ≈1.84）
+      const ipk = ik * Math.SQRT2 * 1.84, inrush = i2 * (6 + 4 * Math.sin(rad(p.angle)));
+      const ok = p.k * 1000 > ik * 1.1;
       return [
         { k: '低压额定电流 I₂N', v: num(i2, 1) + ' A' },
-        { k: '稳态短路电流 I_k', v: num(ik / 1000, 2) + ' kA（' + num(100 / p.uk, 1) + ' 倍）' },
-        { k: '短路电流峰值', v: num(ipk / 1000, 2) + ' kA' },
+        { k: '稳态短路电流 I_k（有效值）', v: num(ik / 1000, 2) + ' kA（' + num(100 / p.uk, 1) + ' 倍）' },
+        { k: '冲击短路峰值（κ=1.84）', v: num(ipk / 1000, 2) + ' kA（校核动稳定）' },
         { k: '估算励磁涌流峰值', v: num(inrush / 1000, 2) + ' kA（' + num(inrush / i2, 1) + ' 倍）' },
-        { k: '断路器分断校核', v: ok ? '✓ 分断能力满足（含 10% 裕度）' : '⚠ 不足：须选更高分断等级' },
-        { k: 'CT 动稳定注意', v: '涌流不使保护误动：二次谐波制动 + 延时' }
+        { k: '断路器分断校核（Icu）', v: ok ? '✓ 分断能力满足（Icu > 1.1×I_k 有效值）' : '⚠ 不足：须选更高分断等级' },
+        { k: 'CT / 保护注意', v: '涌流不使保护误动：二次谐波制动 + 延时；CT 需校核动稳定峰值' }
       ];
     },
     draw(c, W, H, p, U) {
@@ -212,14 +228,17 @@
       const sNeed = p.p / p.pf * 1.15, std = [160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150].find(v => v >= sNeed) || 3150;
       const i2 = std * 1000 / (Math.sqrt(3) * p.u2), i1 = std / (Math.sqrt(3) * p.u1);
       const ik = i2 / (p.uk / 100), sMin = i2 / 1.6;
-      const cb = [400, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150].find(v => v >= ik / 1000 * 1.1) || 3150;
+      // 壳架电流按额定电流选，分断能力 Icu(kA) 另按短路电流有效值选，两者不可混用
+      const frame = [400, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000].find(v => v >= i2 * 1.1) || 4000;
+      const icu = [16, 25, 31.5, 40, 50, 63, 85, 100].find(v => v >= ik / 1000 * 1.1) || 100;
+      const wire = [16, 25, 35, 50, 70, 95, 120, 150, 185, 240, 300, 400, 500, 630].find(v => v >= sMin) || 630;
       return [
         { k: '计算视在容量（含 15% 裕度）', v: num(sNeed, 0) + ' kVA' },
         { k: '推荐标准容量', v: std + ' kVA' },
         { k: '低压额定电流 / 高压额定电流', v: num(i2, 0) + ' A / ' + num(i1, 1) + ' A' },
-        { k: '低压三相短路电流', v: num(ik / 1000, 1) + ' kA' },
-        { k: '断路器分断能力等级', v: cb + ' A / ≥' + num(ik / 1000 * 1.1, 1) + ' kA' },
-        { k: '按 1.6 A/mm² 铜芯最小截面', v: num(sMin, 0) + ' mm²（' + num(0.0175 * 2 * p.len / Math.max(sMin, 1), 3) + ' Ω 回路）' },
+        { k: '低压三相短路电流 I_k', v: num(ik / 1000, 1) + ' kA（有效值）' },
+        { k: '低压断路器选型', v: '壳架 ' + frame + ' A（≥1.1×I₂N）/ Icu ≥ ' + icu + ' kA（≥1.1×I_k）' },
+        { k: '低压铜芯电缆截面', v: '≥' + num(sMin, 0) + ' mm² → 选 ' + wire + ' mm² 或并接（' + num(0.0175 * 2 * p.len / wire, 3) + ' Ω 回路）' },
         { k: 'CT 变比建议', v: Math.ceil(i2 * 1.3 / 100) * 100 + '/5 A' }
       ];
     },
@@ -247,13 +266,17 @@
       const i = p.p * 1000 / (Math.sqrt(3) * p.u * p.pf);
       const sDrop = Math.sqrt(3) * 0.0175 * p.len * i / (p.u * p.drop / 100);
       const sAmp = i / 1.6;
-      const s = Math.max(sDrop, sAmp), r = 0.0175 * 2 * p.len / s;
+      const sNeed = Math.max(sDrop, sAmp);
+      const STD = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120, 150, 185, 240, 300, 400, 500, 630, 800];
+      const s = STD.find(v => v >= sNeed) || 800;
+      // 每相单程电阻 R = ρ·L/S；ΔU = √3·I·R，三相铜损 = 3·I²·R
+      const r = 0.0175 * p.len / s;
       const du = Math.sqrt(3) * r * i, loss = 3 * i * i * r / 1000;
       return [
         { k: '回路电流 I', v: num(i, 1) + ' A' },
         { k: '按压降最小截面', v: num(sDrop, 1) + ' mm²' },
         { k: '按载流量最小截面', v: num(sAmp, 1) + ' mm²' },
-        { k: '推荐选取（取大并上靠标准）', v: num(s, 1) + ' mm²' },
+        { k: '推荐选取（取大并上靠标准）', v: s + ' mm²' },
         { k: '实际压降 ΔU%', v: num(du / p.u * 100, 2) + ' %' },
         { k: '回路铜损', v: num(loss, 2) + ' kW（' + num(loss / p.p * 100, 2) + ' %）' },
         { k: '强弱电间距', v: '动力电缆与网线/信号线 ≥300 mm，交叉处垂直并加隔板' }
@@ -267,7 +290,7 @@
       U.txt(c, A.X(200), A.Y(p.drop) - 7, '允许 ' + p.drop + '%', U.C.red);
       const sNeed = Math.max(Math.sqrt(3) * 0.0175 * p.len * i / (p.u * p.drop / 100), i / 1.6);
       if (sNeed <= 300) { U.vline(c, A.X(sNeed), A, U.C.teal, [3, 3]); U.txt(c, A.X(sNeed) + 5, A.Y(7.4), 'S_min=' + num(sNeed, 0), U.C.teal); }
-      U.txt(c, 36, H - 20, '电阻率按铜 0.0175 Ω·mm²/m、来回 2L；长距离大电流时压降往往比载流量更先卡住', U.C.muted);
+      U.txt(c, 36, H - 20, '按每相单程长度 L 与铜 0.0175 Ω·mm²/m 计算；长距离大电流时须再校核电抗分量', U.C.muted);
     },
     note: () => '交流回路不可只按直流 R 估算：大截面电缆电抗 X 占比上升，长距离须用 ΔU=√3·I·(Rcosφ+Xsinφ)·L 校核。'
   });
@@ -316,15 +339,19 @@
     readout(p) {
       const u = 1 - p.dip / 100;
       const tAllow = u >= 0.9 ? 999 : u >= 0.2 ? 0.625 + (0.9 - u) / 0.7 * 1.375 : 0.2;
-      const inr = p.sn * 1000 / (Math.sqrt(3) * p.u0), iq = Math.min(1.5, p.k * (1 - u)) * inr;
-      const q = Math.sqrt(3) * p.u0 * u * iq / 1000, pLeft = Math.sqrt(Math.max(0, inr * inr * 1.2 * 1.2 - iq * iq)) / inr;
+      const inr = p.sn * 1000 / (Math.sqrt(3) * p.u0);
+      const iLim = 1.1 * inr; // 短时电流上限 1.1×I_N，Q 优先
+      const iqReq = Math.min(1.5, p.k * (1 - u)) * inr, iq = Math.min(iLim, iqReq);
+      const ip = Math.sqrt(Math.max(0, iLim * iLim - iq * iq)); // 剩余有功电流
+      const q = Math.sqrt(3) * p.u0 * u * iq / 1000;
+      const pLeft = Math.min(1, ip * u / inr); // P/P_N = U·I_P/(U_N·I_N)
       return [
         { k: '跌落期间电压', v: num(u * 100, 0) + ' % U_N' },
         { k: '标准允许穿越时长', v: tAllow > 100 ? '不脱网（≥0.9 pu 连续运行）' : num(tAllow, 3) + ' s' },
         { k: '判定结果', v: p.dur <= tAllow ? '✓ 需保持并网不脱网' : '允许脱网（已超曲线）' },
-        { k: '额定电流 / 需求无功电流', v: num(inr, 0) + ' A / ' + num(iq, 0) + ' A' },
-        { k: '注入无功 Q', v: num(q, 1) + ' kvar' },
-        { k: '有功最大保留比例', v: num(pLeft * 100, 0) + ' %（受电流限幅约束）' }
+        { k: '额定电流 / 需求无功电流', v: num(inr, 0) + ' A / ' + num(iqReq, 0) + ' A' },
+        { k: '注入无功 Q', v: num(q, 1) + ' kvar' + (iq < iqReq ? '（电流已限幅）' : '') },
+        { k: '有功最大保留比例', v: num(pLeft * 100, 1) + ' %（1.1×I_N 限幅、Q 优先）' }
       ];
     },
     draw(c, W, H, p, U) {
@@ -347,28 +374,31 @@
     params: [P('g', '辐照度 G', 200, 1200, 50, 1000, 'W/m²'), P('tc', '电池温度', -10, 75, 5, 25, '°C'),
       P('voc', 'STC 开路电压', 30, 1000, 10, 600, 'V'), P('isc', 'STC 短路电流', 2, 30, 1, 10, 'A')],
     readout(p) {
-      const t = (p.tc - 25) / 100, gt = p.g / 1000;
+      const t = (p.tc - 25) / 100, gt = p.g / 1000, n = 12;
       const voc = p.voc * (1 - 0.32 * t) * (1 + 0.02 * Math.log(Math.max(.1, gt)));
       const isc = p.isc * gt * (1 + 0.05 * t);
-      const vmp = voc * 0.82, imp = isc * 0.93, pmp = vmp * imp;
+      // 与折线图共用同一 IV 模型 I(V) = I_sc[1-(V/V_oc)^n]，解析求 d(VI)/dV = 0 得 MPP
+      const xmp = Math.pow(1 / (n + 1), 1 / n);
+      const vmp = voc * xmp, imp = isc * (1 - Math.pow(xmp, n)), pmp = vmp * imp;
       return [
         { k: '当前 V_oc', v: num(voc, 1) + ' V' }, { k: '当前 I_sc', v: num(isc, 2) + ' A' },
         { k: '最大功率点 V_mp', v: num(vmp, 1) + ' V' }, { k: '最大功率点 I_mp', v: num(imp, 2) + ' A' },
         { k: 'P_mp', v: num(pmp / 1000, 2) + ' kW' },
         { k: '填充因子 FF', v: num(pmp / (voc * isc), 3) },
-        { k: '温度影响', v: '温度每升 1 °C，V_oc 约降 0.32%，功率约降 0.4%' }
+        { k: '温度影响', v: '温度每升 1 °C，V_oc 约降 0.32%，功率约降 0.3%' }
       ];
     },
     draw(c, W, H, p, U) {
-      const t = (p.tc - 25) / 100, gt = p.g / 1000;
+      const t = (p.tc - 25) / 100, gt = p.g / 1000, n = 12;
       const voc = p.voc * (1 - 0.32 * t) * (1 + 0.02 * Math.log(Math.max(.1, gt))), isc = p.isc * gt * (1 + 0.05 * t);
+      const iv = v => isc * (1 - Math.pow(Math.max(0, v) / voc, n));
+      const xmp = Math.pow(1 / (n + 1), 1 / n), vmp = voc * xmp;
+      const pmax = vmp * iv(vmp);
       const A = U.axes(36, 26, W - 70, H - 72, '电压 U (V)', '电流 / 功率(归一)', 0, voc * 1.05, 0, 1.15, '光伏 IV 与 PV 特性');
-      const iv = v => isc * (1 - Math.pow(Math.max(0, v) / voc, 12));
       U.plot(c, v => iv(v) / isc, 0, voc, A.X, A.Y, U.C.accent, 2.4);
-      U.plot(c, v => v * iv(v) / (voc * isc * 0.8), 0, voc, A.X, A.Y, U.C.teal, 2.2);
-      const vmp = voc * 0.82;
-      U.dot(c, A.X(vmp), A.Y(vmp * iv(vmp) / (voc * isc * 0.8)), U.C.red, 5);
-      U.txt(c, 36, H - 20, '蓝=IV，绿=PV，红点=MPP；直流源模拟光伏须选用光伏 IV 曲线模式并设置 V_mp/I_mp', U.C.muted);
+      U.plot(c, v => v * iv(v) / pmax, 0, voc, A.X, A.Y, U.C.teal, 2.2);
+      U.dot(c, A.X(vmp), A.Y(1), U.C.red, 5);
+      U.txt(c, 36, H - 20, '蓝=IV，绿=PV（峰值归一为 1），红点=MPP；直流源模拟光伏须选用 IV 曲线模式并设置 V_mp/I_mp', U.C.muted);
     },
     note: () => 'STC=1000 W/m²、25 °C、AM1.5。温度主要影响电压、辐照主要影响电流；逆变器 MPPT 电压窗口必须覆盖低温高 V_oc 与高温低 V_mp。'
   });
@@ -378,29 +408,33 @@
     id: 'exp-pf', title: '谐波、功率因数与并联补偿', book: 'E1 第 13 章 · E6 第 4 章', tag: '电能质量 · 测试',
     desc: '设基波电流与 5/7/11 次谐波，计算 THD、位移因数、总功率因数与无功补偿后改善效果，区分「cosφ」与「λ」的差别。',
     figs: ['f-harmonic-power', 'f-fourier'],
-    steps: ['设基波有功与无功，读位移因数 cosφ₁', '加入 5 次、7 次谐波，观察 THD 与总功率因数 λ 下降', '投入并联电容补偿基波无功，观察 λ 变化与谐波放大风险', '核对 IEEE 519 / GB/T 14549 的谐波限值'],
+    steps: ['设三相线电压、基波有功 P₁ 与无功 Q₁，读基波电流与位移因数 cosφ₁', '加入 5 次、7 次谐波，观察 THD 与总功率因数 λ 下降', '调整 Q₁ 观察补偿效果（Q₁ 趋近 0 时 cosφ₁ 趋近 1）', '核对 IEEE 519 / GB/T 14549 的谐波限值'],
     params: [P('p1', '基波有功 P₁', 20, 500, 10, 200, 'kW'), P('q1', '基波无功 Q₁', -100, 200, 10, 60, 'kvar'),
-      P('h5', '5 次谐波电流', 0, 30, 1, 8, 'A'), P('h7', '7 次谐波电流', 0, 20, 1, 5, 'A'), P('i1', '基波电流 I₁', 50, 600, 10, 300, 'A')],
+      P('u', '三相线电压 U', 315, 690, 15, 400, 'V'),
+      P('h5', '5 次谐波电流', 0, 30, 1, 8, 'A'), P('h7', '7 次谐波电流', 0, 20, 1, 5, 'A')],
     readout(p) {
-      const I = Math.sqrt(p.i1 * p.i1 + p.h5 * p.h5 + p.h7 * p.h7);
-      const thd = Math.hypot(p.h5, p.h7) / p.i1 * 100;
+      // 由 P₁、Q₁、U 反推出自洽的基波电流 I₁（单位：kW/kvar → W/var）
+      const i1 = Math.hypot(p.p1, p.q1) * 1000 / (Math.sqrt(3) * p.u);
+      const I = Math.hypot(i1, p.h5, p.h7);
+      const thd = Math.hypot(p.h5, p.h7) / i1 * 100;
       const disp = p.p1 / Math.hypot(p.p1, p.q1);
-      const lam = p.p1 / (Math.sqrt(3) * 400 * I);
+      const lam = p.p1 * 1000 / (Math.sqrt(3) * p.u * I);
       return [
+        { k: '基波电流 I₁', v: num(i1, 1) + ' A' },
         { k: '总电流有效值 I', v: num(I, 1) + ' A' },
         { k: '电流总谐波畸变 THD_i', v: num(thd, 2) + ' %' },
         { k: '位移因数 cosφ₁', v: num(disp, 3) },
         { k: '总功率因数 λ', v: num(lam, 3) },
-        { k: '畸变因数', v: num(lam / disp, 3) },
-        { k: '说明', v: 'λ = cosφ₁ × 畸变因数；谐波大时 cosφ₁ 合格但 λ 仍不达标' },
+        { k: '畸变因数 ν', v: num(lam / disp, 4) + '（=1/√(1+THD²)）' },
         { k: '电容风险', v: '并联电容可能与系统电感在某次谐波并联谐振，须串电抗器（如 7% 电抗率）' }
       ];
     },
     draw(c, W, H, p, U) {
-      const A = U.axes(36, 26, W - 70, H - 72, '谐波次数', '电流幅值 (A)', 0, 13, 0, Math.max(p.i1 * 1.1, 40), '电流频谱');
-      U.bar(c, A.X(1) - 6, A.X(1) + 6, A.Y(0), A.Y(p.i1), U.C.accent);
+      const i1 = Math.hypot(p.p1, p.q1) * 1000 / (Math.sqrt(3) * p.u);
+      const A = U.axes(36, 26, W - 70, H - 72, '谐波次数', '电流幅值 (A)', 0, 13, 0, Math.max(i1 * 1.1, 40), '电流频谱');
+      U.bar(c, A.X(1) - 6, A.X(1) + 6, A.Y(0), A.Y(i1), U.C.accent);
       [[5, p.h5], [7, p.h7]].forEach(([k, v]) => { if (v > 0) U.bar(c, A.X(k) - 5, A.X(k) + 5, A.Y(0), A.Y(v), U.C.red); });
-      U.txt(c, 36, H - 20, '蓝=基波，红=特征谐波（三相桥 6k±1 次）；谐波电流使线缆与变压器附加发热', U.C.muted);
+      U.txt(c, 36, H - 20, '蓝=基波，红=特征谐波（三相桥 6k±1 次）；λ = cosφ₁ × ν，谐波大时 cosφ₁ 合格而 λ 仍偏低', U.C.muted);
     },
     note: () => '功率因数考核看总 λ 而非位移因数；补偿电容应按「补偿基波无功 + 避开特征谐波谐振点」设计，必要时用有源滤波 APF。'
   });
@@ -417,18 +451,18 @@
       const w1 = 2 * Math.PI * p.f1, w2 = 2 * Math.PI * p.f2, K = p.k, tau = p.tau;
       const mag = w => K / (Math.sqrt(1 + Math.pow(w / w1, 2)) * Math.sqrt(1 + Math.pow(w / w2, 2)));
       const ph = w => -Math.atan(w / w1) * 180 / Math.PI - Math.atan(w / w2) * 180 / Math.PI - 360 * w / (2 * Math.PI) * tau;
-      // 二分求 |L|=1 的交越频率
-      let lo = 1, hi = 1e7; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (mag(m) > 1) lo = m; else hi = m; }
-      const wc = (lo + hi) / 2, pm = 180 + ph(wc);
+      // 二分求 |L|=1 的交越频率（下界放宽到 1e-4 rad/s 以兼容低增益）
+      let lo = 1e-4, hi = 1e8; for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (mag(m) > 1) lo = m; else hi = m; }
+      const hasCross = mag(1e-4) > 1, wc = hasCross ? (lo + hi) / 2 : 0, pm = hasCross ? 180 + ph(wc) : 180;
       // 相位 -180° 处增益裕度
-      let lo2 = 1, hi2 = 1e7; for (let i = 0; i < 60; i++) { const m = (lo2 + hi2) / 2; if (ph(m) > -180) lo2 = m; else hi2 = m; }
-      const w180 = (lo2 + hi2) / 2, gm = -20 * Math.log10(Math.max(1e-6, mag(w180)));
+      let lo2 = 1e-4, hi2 = 1e8; for (let i = 0; i < 80; i++) { const m = (lo2 + hi2) / 2; if (ph(m) > -180) lo2 = m; else hi2 = m; }
+      const w180 = (lo2 + hi2) / 2, gm = -20 * Math.log10(Math.max(1e-9, mag(w180)));
       return [
-        { k: '交越频率 f_c', v: num(wc / (2 * Math.PI), 1) + ' Hz' },
+        { k: '交越频率 f_c', v: hasCross ? num(wc / (2 * Math.PI), 1) + ' Hz' : '无交越（全频段 |L|<1）' },
         { k: '相位裕度 PM', v: num(pm, 1) + ' °' },
         { k: '增益裕度 GM', v: num(gm, 1) + ' dB' },
         { k: '延时相移 @ f_c', v: num(-360 * wc / (2 * Math.PI) * tau, 1) + ' °' },
-        { k: '稳定性判定', v: pm > 0 && gm > 0 ? (pm >= 30 && pm <= 70 ? '✓ 裕度合理 (PM 30°~70°)' : pm > 70 ? '偏保守：响应慢' : '⚠ 裕度偏小：超调大') : '✗ 不稳定：环路振荡' },
+        { k: '稳定性判定', v: !hasCross ? '✓ 稳定但带宽极低' : pm > 0 && gm > 0 ? (pm >= 30 && pm <= 70 ? '✓ 裕度合理 (PM 30°~70°)' : pm > 70 ? '偏保守：响应慢' : '⚠ 裕度偏小：超调大') : '✗ 不稳定：环路振荡' },
         { k: '工程提示', v: '电压外环带宽通常 < 电流内环 1/5；延时 τ 含采样 + 计算 + PWM 半周期' }
       ];
     },
@@ -454,11 +488,14 @@
       drawCurve(w => Yph(ph(w)), U.C.accent, 2.4);
       drawCurve(w => Ymg(mag(w)), U.C.teal, 2.2, [5, 3]);
       U.hline(c, A, -180, U.C.red, [4, 3]);
-      let lo = 1, hi = 1e7; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (mag(m) > 1) lo = m; else hi = m; }
-      const wc = (lo + hi) / 2, fc = wc / (2 * Math.PI), pm = 180 + ph(wc);
-      U.vline(c, X(fc), A, U.C.grid, [3, 3]);
-      U.dot(c, X(fc), Yph(ph(wc)), U.C.red, 5);
-      U.txt(c, X(fc) + 6, Yph(ph(wc)) - 8, 'f_c=' + num(fc, 0) + 'Hz, PM=' + num(pm, 0) + '°', U.C.red);
+      let lo = 1e-4, hi = 1e8; for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (mag(m) > 1) lo = m; else hi = m; }
+      const hasCross = mag(1e-4) > 1;
+      if (hasCross) {
+        const wc = (lo + hi) / 2, fc = wc / (2 * Math.PI), pm = 180 + ph(wc);
+        U.vline(c, X(fc), A, U.C.grid, [3, 3]);
+        U.dot(c, X(fc), Yph(ph(wc)), U.C.red, 5);
+        U.txt(c, X(fc) + 6, Yph(ph(wc)) - 8, 'f_c=' + num(fc, 0) + 'Hz, PM=' + num(pm, 0) + '°', U.C.red);
+      }
       U.txt(c, 40, H - 20, '蓝=相位(°)，绿虚线=幅值(dB 映射)，红虚线=−180°；幅值过 0 dB 处离 −180° 越远越稳', U.C.muted);
     },
     note: () => '延时 e^(−sτ) 幅值为 1、相位 −ωτ，只吃裕度不降幅值；所以仿真里不加延时往往会「仿真稳、实机振」。'

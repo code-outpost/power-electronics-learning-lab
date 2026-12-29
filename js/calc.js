@@ -81,8 +81,10 @@
       id: 'c8', ch: 'ch7', name: 'SPWM 电压利用率 / SVPWM 对比', fx: 'U_UV1m = 0.866·m·U_d；SVPWM 提升 2/√3',
       fields: [F('m', '调制度 m', .8, ''), F('Ud', '直流母线 U_d', 600, 'V')],
       calc: v => {
-        const m = +v.m, Ud = +v.Ud;
-        return '相电压基波幅值 = ' + n(m * Ud / 2, 1) + ' V　|　线电压基波幅值 = ' + n(.866 * m * Ud, 1) + ' V　|　利用率 = ' + n(.866 * m, 3) + '　|　SVPWM 同 m 下 = ' + n(m * Ud, 1) + ' V（' + (m > 1 ? '⚠ 过调制' : '线性区') + '）';
+        const m = +v.m, Ud = +v.Ud, mMax = 2 / Math.sqrt(3);
+        return '相电压基波幅值 = ' + n(m * Ud / 2, 1) + ' V　|　线电压基波幅值 = ' + n(.866 * m * Ud, 1) + ' V　|　SPWM 利用率 = ' + n(.866 * m, 3) +
+          '　|　SVPWM 线性上限 m=' + n(mMax, 4) + ' → 线电压可达 ' + n(Ud, 1) + ' V（比 SPWM 上限 ' + n(.866 * Ud, 1) + ' V 高 15.47%）' +
+          (m > mMax ? '　⚠ 已过调制' : '');
       },
       note: 'SVPWM 最大线电压基波幅值可达 U_d，比 SPWM 高 15.47%；本质是在相电压注入 3 次共模分量，线电压不失真。'
     },
@@ -99,9 +101,9 @@
       id: 'c10', ch: 'ch6', name: '相控交流调压输出有效值', fx: 'U_o = U₁ √[(π−α)/π + sin2α/(2π)]',
       fields: [F('U1', '电源电压 U₁', 220, 'V'), F('a', '触发角 α', 60, '°'), F('phi', '负载阻抗角 φ', 0, '°')],
       calc: v => {
-        const U1 = +v.U1, a = +v.a, phi = +v.phi, eff = d(Math.max(a, phi));
-        const Uo = U1 * Math.sqrt(Math.max(0, (Math.PI - eff) / Math.PI + Math.sin(2 * eff) / (2 * Math.PI)));
-        return 'U_o ≈ ' + n(Uo) + ' V（U_o/U₁ = ' + n(Uo / U1, 3) + '）' + (a < phi ? '　⚠ α<φ，调压失效，实际输出为完整正弦 ' + U1 + ' V' : '');
+        const U1 = +v.U1, a = +v.a, phi = +v.phi, eff = d(a);
+        const Uo = a < phi ? U1 : U1 * Math.sqrt(Math.max(0, (Math.PI - eff) / Math.PI + Math.sin(2 * eff) / (2 * Math.PI)));
+        return 'U_o ≈ ' + n(Uo) + ' V（U_o/U₁ = ' + n(Uo / U1, 3) + '）' + (a < phi ? '　⚠ α<φ，晶闸管失去控制，实际输出仍为完整正弦 ' + n(U1) + ' V' : '');
       },
       note: '电阻负载公式；阻感负载 α 必须 ≥ φ。相控谐波大、位移因数随 α 恶化，斩控调压更优。'
     },

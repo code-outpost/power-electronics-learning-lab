@@ -21,10 +21,11 @@ window.EXPERIMENTS = window.EXPERIMENTS || {};
     readout(p) {
       const rw = 0.0175 * 2 * p.len / p.wire, zt = rw + p.rm, zmax = p.va / (p.i2 * p.i2);
       const smin = 0.0175 * 2 * p.len / Math.max(0.001, zmax - p.rm);
+      const sStd = [1, 1.5, 2.5, 4, 6, 10, 16, 25, 35, 50].find(v => v >= smin) || 50;
       return [
         { k: '导线电阻(来回)', v: num(rw, 3) + ' Ω' }, { k: '总负荷 Z', v: num(zt, 3) + ' Ω' },
         { k: 'CT 允许 Z_max', v: num(zmax, 3) + ' Ω' }, { k: '负荷率', v: num(zt / zmax * 100, 1) + ' %' },
-        { k: '最小导线截面', v: (smin > 0 ? num(smin, 2) : '仪表已超') + ' mm²' },
+        { k: '最小导线截面', v: (smin > 0 ? num(smin, 2) + ' → 选 ' + sStd : '仪表已超') + (smin > 0 ? ' mm²' : '') },
         { k: '结论', v: zt <= zmax * 0.9 ? '合格（有裕度）' : zt <= zmax ? '临界（建议加粗）' : '超差：铁心饱和风险' }
       ];
     },
@@ -126,8 +127,9 @@ window.EXPERIMENTS = window.EXPERIMENTS || {};
       const A = U.axes(36, 26, W - 70, H - 72, 'f / f_res', '|H|', 0.1, 2.2, 0, 1.1, 'LCL 幅频响应（阻尼对比）');
       const Hf = (x, z) => 1 / Math.sqrt(Math.pow(1 - x * x, 2) + Math.pow(z * x, 2));
       U.plot(c, x => Math.min(1.15, Hf(x, .15)), .1, 2.2, A.X, A.Y, U.C.red, 2.2);
-      const ze = (2 * Math.PI * fr * p.r * C) / (L1 + L2) * (L1 + L2) / (L1 + L2) * 3; // 等效归一化阻尼
-      U.plot(c, x => Math.min(1.15, Hf(x, Math.max(.35, ze))), .1, 2.2, A.X, A.Y, U.C.teal, 2.2);
+      // 电容串阻 R_d 时二阶归一化阻尼比 ζ = R_d·C·ω_res/2，对应 Hf 的 z = 2ζ = R_d·C·ω_res
+      const ze = 2 * Math.PI * fr * p.r * C;
+      U.plot(c, x => Math.min(1.15, Hf(x, Math.max(.15, ze))), .1, 2.2, A.X, A.Y, U.C.teal, 2.2);
       U.vline(c, A.X(1), A, U.C.accent, [4, 3]);
       U.txt(c, A.X(1) + 5, A.Y(1.02), 'f_res=' + num(fr, 0) + ' Hz', U.C.accent);
       U.txt(c, 36, H - 20, '红=弱阻尼尖峰（危险）；绿=当前 R 阻尼；增大 R 或加有源阻尼可压峰', U.C.muted);
@@ -144,14 +146,16 @@ window.EXPERIMENTS = window.EXPERIMENTS || {};
     params: [P('ul', '线电压 U_L', 220, 690, 10, 400, 'V'), P('i', '线电流 I_L', 10, 300, 5, 100, 'A'),
       P('phi', '功率因数角 φ', -60, 60, 1, 30, '°'), P('unb', 'B 相幅值偏差', 0, 30, 1, 0, '%')],
     readout(p) {
-      const a = p.phi * Math.PI / 180, ib = p.i * (1 - p.unb / 100);
-      const pa = p.ul * p.i * Math.cos(a), pb = p.ul * ib * Math.cos(a), pc = pa;
-      const P3 = pa + pb + pc, Q3 = (pa + pb + pc) * Math.tan(a);
-      const S = Math.sqrt(P3 * P3 + Q3 * Q3), lam = Math.abs(P3) / S;
+      // 以相电压 U_ph = U_L/√3 计算各相复功率，线电压不可直接当相电压
+      const a = p.phi * Math.PI / 180, up = p.ul / Math.sqrt(3), ib = p.i * (1 - p.unb / 100);
+      const P3 = up * (p.i * Math.cos(a) + ib * Math.cos(a) + p.i * Math.cos(a));
+      const Q3 = up * (p.i * Math.sin(a) + ib * Math.sin(a) + p.i * Math.sin(a));
+      const S = Math.sqrt(P3 * P3 + Q3 * Q3), lam = Math.abs(P3) / Math.max(S, 1e-9);
+      // 三线制两表法（对称时 W1+W2 = P = √3·U_L·I_L·cosφ）
       const w1 = p.ul * p.i * Math.cos(a - Math.PI / 6), w2 = p.ul * p.i * Math.cos(a + Math.PI / 6);
       return [
         { k: '三相有功 P', v: num(P3 / 1000, 2) + ' kW' }, { k: '三相无功 Q', v: num(Q3 / 1000, 2) + ' kvar' },
-        { k: '视在 S', v: num(S / 1000, 2) + ' kVA' }, { k: '总功率因数 λ', v: num(lam, 3) },
+        { k: '复功率模长 |S|', v: num(S / 1000, 2) + ' kVA' }, { k: '总功率因数 λ', v: num(lam, 3) },
         { k: '两表法 W₁', v: num(w1 / 1000, 2) + ' kW' }, { k: '两表法 W₂', v: num(w2 / 1000, 2) + ' kW' },
         { k: 'W₁+W₂（对称）', v: num((w1 + w2) / 1000, 2) + ' kW' }, { k: '不平衡说明', v: p.unb > 0 ? 'B 相偏小，须三表求和' : '对称，两表法=三表法' }
       ];
@@ -164,14 +168,21 @@ window.EXPERIMENTS = window.EXPERIMENTS || {};
         U.arrow(c, cx, cy, cx + r * Math.cos(ang), cy - r * Math.sin(ang), [U.C.accent, U.C.teal, U.C.red][i]);
         U.txt(c, cx + (r + 14) * Math.cos(ang), cy - (r + 14) * Math.sin(ang), ['U_A', 'U_B', 'U_C'][i], [U.C.accent, U.C.teal, U.C.red][i], 'center');
       });
-      const ia = -2 * Math.PI / 3 - a;
+      const ia = -a; // 感性 φ>0 时 I_A 滞后 U_A 一个 φ；容性 φ<0 时超前
       U.arrow(c, cx, cy, cx + 52 * Math.cos(ia), cy - 52 * Math.sin(ia), U.C.muted);
       U.txt(c, cx + 64 * Math.cos(ia), cy - 64 * Math.sin(ia), 'I_A', U.C.muted, 'center');
-      const A = U.axes(250, 30, W - 285, H - 78, 'ωt', 'p(t)', 0, 2 * Math.PI, -1.7, 1.7, '三相瞬时功率');
-      const k = p.ul * p.i * .012, ib = 1 - p.unb / 100;
-      U.plot(c, t => k * Math.cos(a), 0, 2 * Math.PI, A.X, A.Y, U.C.accent, 2.4);
-      U.plot(c, t => k * (Math.cos(t) * Math.cos(t - a) + ib * Math.cos(t - 2 * Math.PI / 3) * Math.cos(t - 2 * Math.PI / 3 - a) + Math.cos(t + 2 * Math.PI / 3) * Math.cos(t + 2 * Math.PI / 3 - a)), 0, 2 * Math.PI, A.X, A.Y, U.C.teal, 1.8);
-      U.txt(c, 30, H - 18, '蓝=平均有功（水平线）；绿=瞬时总功率，对称时为常数、不平衡时出现 100 Hz 脉动', U.C.muted);
+      const up = p.ul / Math.sqrt(3), ibF = 1 - p.unb / 100;
+      const inst = t => {
+        const ua = up * Math.cos(t), ub = up * Math.cos(t - 2 * Math.PI / 3), uc = up * Math.cos(t + 2 * Math.PI / 3);
+        const ia2 = p.i * Math.cos(t - a), ib2 = p.i * ibF * Math.cos(t - 2 * Math.PI / 3 - a), ic2 = p.i * Math.cos(t + 2 * Math.PI / 3 - a);
+        return (ua * ia2 + ub * ib2 + uc * ic2) / 1000; // kW
+      };
+      const avg = up * (p.i + p.i * ibF + p.i) * Math.cos(a) / 1000;
+      const span = Math.max(Math.abs(avg) * 0.4, 10);
+      const A = U.axes(250, 30, W - 285, H - 78, 'ωt', 'p(t) kW', 0, 2 * Math.PI, avg - span, avg + span, '三相瞬时功率');
+      U.plot(c, t => avg, 0, 2 * Math.PI, A.X, A.Y, U.C.accent, 2.4);
+      U.plot(c, inst, 0, 2 * Math.PI, A.X, A.Y, U.C.teal, 1.8);
+      U.txt(c, 30, H - 18, '蓝=平均有功（水平线）；绿=瞬时总功率，对称时为常数、不平衡时出现 2 倍频脉动', U.C.muted);
     },
     note: () => '三相三线制两表法在平衡时 W₁+W₂=P；不平衡时须三表逐相求和。φ 符号约定先行确认，否则 Q 正负会打架。'
   });
@@ -221,8 +232,9 @@ window.EXPERIMENTS = window.EXPERIMENTS || {};
       SEL('sync', '采样模式', [{ v: 0, t: '整周期同步' }, { v: 1, t: '非整周期（泄漏）' }], 0),
       P('h5', '5 次谐波幅值', 0, 0.5, 0.05, 0.2, '×基波')],
     readout(p) {
-      const df = p.fs / p.n, N = p.n, w = p.win, host = p.sync ? p.fs / p.n * 9.37 : p.fs / p.n * 10;
-      const x = [], f1 = p.sync ? 50 : 50 + df * 0.37;
+      const df = p.fs / p.n, N = p.n, w = p.win;
+      // sync=0「整周期同步」→ 50 Hz 恰落在整数谱线；sync=1「非整周期」→ 偏移 0.37 谱线产生泄漏
+      const x = [], f1 = p.sync === 0 ? 50 : 50 + df * 0.37;
       for (let i = 0; i < N; i++) {
         const t = i / p.fs, ww = w == 0 ? 1 : w == 1 ? .5 - .5 * Math.cos(2 * Math.PI * i / (N - 1)) : .2156 - .52083 * Math.cos(2 * Math.PI * i / (N - 1)) + .2971 * Math.cos(4 * Math.PI * i / (N - 1)) - .0948 * Math.cos(6 * Math.PI * i / (N - 1)) + .0108 * Math.cos(8 * Math.PI * i / (N - 1));
         x.push(ww * (Math.sin(2 * Math.PI * f1 * t) + p.h5 * Math.sin(2 * Math.PI * 5 * f1 * t)));
@@ -235,11 +247,11 @@ window.EXPERIMENTS = window.EXPERIMENTS || {};
         { k: '频率分辨率 Δf', v: num(df, 2) + ' Hz' }, { k: '窗长 T_w', v: num(N / p.fs * 1000, 1) + ' ms' },
         { k: '基波频率', v: num(f1, 2) + ' Hz' }, { k: '基波幅值（加窗校正）', v: num(a1, 3) + '（真值 1.000）' },
         { k: '幅值误差', v: num((a1 - 1) * 100, 2) + ' %' }, { k: '理论 THD（5 次）', v: num(p.h5 * 100, 1) + ' %' },
-        { k: '同步状态', v: p.sync ? '✓ 整周期，无泄漏' : '⚠ 非整周期，能量泄漏' }
+        { k: '同步状态', v: p.sync === 0 ? '✓ 整周期，无泄漏' : '⚠ 非整周期，能量泄漏' }
       ];
     },
     draw(c, W, H, p, U) {
-      const df = p.fs / p.n, N = p.n, w = p.win, f1 = p.sync ? 50 : 50 + df * 0.37;
+      const df = p.fs / p.n, N = p.n, w = p.win, f1 = p.sync === 0 ? 50 : 50 + df * 0.37;
       const x = [], kmax = Math.min(180, Math.floor(N / 2));
       for (let i = 0; i < N; i++) {
         const t = i / p.fs, ww = w == 0 ? 1 : w == 1 ? .5 - .5 * Math.cos(2 * Math.PI * i / (N - 1)) : .2156 - .52083 * Math.cos(2 * Math.PI * i / (N - 1)) + .2971 * Math.cos(4 * Math.PI * i / (N - 1)) - .0948 * Math.cos(6 * Math.PI * i / (N - 1)) + .0108 * Math.cos(8 * Math.PI * i / (N - 1));

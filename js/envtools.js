@@ -166,7 +166,7 @@
       '<b>推荐容量：' + S + ' kVA</b>（需求 ' + Sreq.toFixed(0) + ' kVA，按标准容量序列向上取）<br>' +
       '额定电流：低压 ' + I2.toFixed(0) + ' A　高压 ' + I1.toFixed(1) + ' A　｜　低压侧阻抗 Z_T ≈ ' + Z2.toFixed(3) + ' Ω<br>' +
       '<b>短路校核</b>：Uk%=' + uk + '% → 低压 I_k ≈ <b>' + (Ik2 / 1000).toFixed(1) + ' kA</b>、高压 ≈ ' + Ik1.toFixed(0) +
-      ' A；S_sc ≈ ' + Ssc.toFixed(1) + ' MVA，估算 SCR ≈ <b>' + scr.toFixed(1) + '</b>；低压断路器分断建议 ≥ <b>' + brk + ' kA</b><br>' +
+      ' A；S_sc ≈ ' + (Ssc / 1000).toFixed(1) + ' MVA，估算 SCR ≈ <b>' + scr.toFixed(1) + '</b>；低压断路器分断建议 ≥ <b>' + brk + ' kA</b><br>' +
       '<b>低压电缆</b>：建议 ' + n + '×' + one + ' mm² 铜芯并行（降容 0.8 后载流量 ' + (AMP[CABLE.indexOf(one)] * 0.8 * n).toFixed(0) +
       ' A）；' + L + ' m 压降 ' + drop.toFixed(2) + '% ' + (drop <= 3 ? '✓' : '<span class="bad">>3%，需加大截面或缩短距离</span>') +
       '；热稳定 S_min ≈ ' + Sth.toFixed(1) + ' mm²；每根 PE ≥ ' + peOne + ' mm²<br>' +

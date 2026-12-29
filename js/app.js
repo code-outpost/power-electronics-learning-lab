@@ -79,7 +79,12 @@
   function scrollTop() { try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) {} document.documentElement.scrollTop = 0; document.body.scrollTop = 0; }
   function openDrawer() { $('#sidebar').classList.add('open'); $('#drawerMask').classList.add('show'); document.body.classList.add('drawer-open'); }
   function closeDrawer() { $('#sidebar').classList.remove('open'); $('#drawerMask').classList.remove('show'); document.body.classList.remove('drawer-open'); }
-  function go(v) { S.view = v; if (v.startsWith('exp:')) S.exp = v.slice(4); save(); closeDrawer(); render(); }
+  function go(v) {
+    S.view = v; if (v.startsWith('exp:')) S.exp = v.slice(4);
+    save(); closeDrawer();
+    try { history.replaceState(null, '', '?v=' + encodeURIComponent(v)); } catch (e) {}
+    render();
+  }
   function applyPrefs() {
     document.documentElement.dataset.theme = S.theme;
     document.documentElement.style.fontSize = S.fs + 'px';
@@ -305,7 +310,7 @@
     const parts = key.split(':'), bid = parts[0];
     const b = TEXTBOOKS[bid]; if (!b) return viewTextbooks();
     const idx = parts[1] !== undefined ? Math.max(0, Math.min(b.chapters.length - 1, Number(parts[1]) || 0)) : (S.tbBook[bid] || 0);
-    S.tbBook[bid] = idx;
+    if (idx > (S.tbBook[bid] || 0)) { S.tbBook[bid] = idx; save(); }
     const c = b.chapters[idx], bIdx = Object.keys(TEXTBOOKS).indexOf(bid);
     const figIds = (c.figs || []).filter(f => FIGURES.get(f));
     const exKey = bid + ':' + idx, exOpen = !!S.tbEx[exKey];
@@ -644,7 +649,8 @@
         out.push({ t: '实验：' + it.title, s: (it.desc || '').slice(0, 100), v: 'exp:' + eid, tag: '可操作实验' });
     });
     if (ENV.meta && (ENV.meta.subtitle || '').toLowerCase().includes(q)) out.push({ t: '整机环境搭建 · 总览', s: ENV.meta.subtitle, v: 'env', tag: '专题' });
-    if ('拓扑 网线 ip vlan 线缆 机柜 时序 隔离 sops 搭建工具'.includes(q)) out.push({ t: '搭建工具与图纸', s: '整机拓扑 / 线径速算 / IP 规划 / U 位 / 切换时序', v: 'envtools', tag: '工具' });
+    if (q.length >= 2 && ['拓扑', '网线', 'ip', 'vlan', '线缆', '机柜', '时序', '隔离', 'sop', '搭建工具'].some(k => k.includes(q) || q.includes(k)))
+      out.push({ t: '搭建工具与图纸', s: '整机拓扑 / 线径速算 / IP 规划 / U 位 / 切换时序', v: 'envtools', tag: '工具' });
     QUIZ.forEach(x => { if ((x.q + x.exp).toLowerCase().includes(q)) out.push({ t: x.q.slice(0, 46), s: '自测题 · ' + chTitle(x.ch), v: 'quiz', tag: '题目' }); });
     ROADMAP.stages.forEach(st => st.items.forEach(it => { if ((it.name + it.why + it.job).toLowerCase().includes(q)) out.push({ t: it.name.slice(0, 50), s: it.job.slice(0, 90), v: 'roadmap', tag: '书单' }); }));
     if (HW) {
@@ -668,6 +674,12 @@
     let st;
     $('#searchInput').addEventListener('input', e => { clearTimeout(st); st = setTimeout(() => search(e.target.value), 120); });
     $('#searchInput').addEventListener('keydown', e => { if (e.key === 'Escape') { $('#searchInput').value = ''; $('#searchResults').classList.add('hidden'); } });
+    $('#searchResults').addEventListener('click', e => {
+      const it = e.target.closest('.sr-item');
+      if (!it) return;
+      go(it.dataset.id);
+      $('#searchResults').classList.add('hidden');
+    });
     document.addEventListener('click', e => { if (!e.target.closest('.search-wrap')) $('#searchResults').classList.add('hidden'); });
 
     $('#sidebar').addEventListener('click', e => {
@@ -723,7 +735,11 @@
       else if (a === 'answer') answer(Number(t.dataset.i), t);
       else if (a === 'qnext') qnext(1);
       else if (a === 'qprev') qnext(-1);
-      else if (a === 'qshuffle') { S.quizOrder = quizPool().map(q => q.id).sort(() => Math.random() - .5); S.quizIdx = 0; save(); render(); toast('已打乱顺序'); }
+      else if (a === 'qshuffle') {
+        const ids = quizPool().map(q => q.id);
+        for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t2 = ids[i]; ids[i] = ids[j]; ids[j] = t2; }
+        S.quizOrder = ids; S.quizIdx = 0; save(); render(); toast('已打乱顺序');
+      }
       else if (a === 'qfilter') { S.quizFilter = id; S.quizOrder = []; save(); render(); }
       $('#searchResults').classList.add('hidden');
     });
@@ -745,7 +761,7 @@
     if (qs.get('v')) S.view = qs.get('v');
     if (qs.get('lab')) { S.lab = qs.get('lab'); labParams = {}; }
     if (qs.get('ch')) S.view = 'ch:' + qs.get('ch');
-    if (qs.get('theme') === 'dark') S.theme = 'dark';
+    if (qs.get('theme') === 'dark' || qs.get('theme') === 'light') S.theme = qs.get('theme');
     render();
   }
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', init) : init();
